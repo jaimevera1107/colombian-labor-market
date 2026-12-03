@@ -23,6 +23,7 @@ import subprocess
 import sys
 from pathlib import Path
 
+from icml.cli import forecast_lab
 from icml.cli._common import EXIT_ACTION, EXIT_ERROR, EXIT_OK, Commands
 from icml.layout import (
     CURRENT_DIR,
@@ -92,8 +93,9 @@ def register(commands: Commands) -> None:
     forecast = common(commands.add_parser("forecast", help="EXPERIMENTAL univariate forecasts of the delivered series"))
     forecast.add_argument("--folder", type=Path, help="Delivery to forecast from (default: the published one)")
     forecast.add_argument("--horizon", type=int, default=12, help="Months ahead (default 12)")
-    forecast.add_argument("--fit-years", type=int, default=10, help="Years of history used to fit (default 10)")
+    forecast.add_argument("--fit-years", type=int, help="Legacy years of history used to fit (default 10)")
     forecast.add_argument("--force", action="store_true", help="Replace existing forecasts")
+    forecast_lab.register_options(forecast)
     forecast.set_defaults(handler=run_command)
 
     plots = common(commands.add_parser("plots", help="Draw the latest delivery (dashboards per territory and comparatives)"))
@@ -392,20 +394,28 @@ def command_report(root: Path, args: argparse.Namespace) -> int:
 
 
 def command_forecast(root: Path, args: argparse.Namespace) -> int:
-    """EXPERIMENTAL univariate forecasts next to a delivery."""
+    """Generate forecasts next to a delivery using the selected engine."""
+    folder = _delivery_folder(root, args.folder)
+    if args.engine == "lab":
+        return forecast_lab.run(folder, args)
+    forecast_lab.validate_legacy_options(args)
+
     import shutil
 
     from icml.forecast import FORECAST_SUFFIX, forecast_delivery
 
-    folder = _delivery_folder(root, args.folder)
     output = folder.parent / f"{folder.name}{FORECAST_SUFFIX}"
+    if args.dry_run:
+        print(f"Holt-Winters forecast: {folder} -> {output} ({args.horizon} months)")
+        return EXIT_OK
     if output.exists():
         if not args.force:
             print(f"{output} already exists. Use --force to replace it.", file=sys.stderr)
             return EXIT_ACTION
         shutil.rmtree(output)
     print(f"Forecasting {folder.name} ({args.horizon} months ahead, EXPERIMENTAL)...")
-    summary = forecast_delivery(folder, horizon=args.horizon, fit_years=args.fit_years, output=output)
+    fit_years = 10 if args.fit_years is None else args.fit_years
+    summary = forecast_delivery(folder, horizon=args.horizon, fit_years=fit_years, output=output)
     print(f"{summary['series_forecast']} series forecast, {summary['series_skipped']} skipped -> {output}")
     print("These are univariate forecasts: departments do not add to the national and rates are not derived from levels.")
     return EXIT_OK

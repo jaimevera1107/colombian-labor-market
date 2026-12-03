@@ -98,11 +98,34 @@ This flow **rebuilds and publishes** a base. Read the precautions and checks in 
 | Run the delivery audits again | `icml verify` |
 | Statistical diagnostics of the newest month (z-scores, YoY, revisions) | `icml report` |
 | EXPERIMENTAL 12-month univariate forecasts of every series | `icml forecast` |
+| Optional Forecast Lab engine with model comparison | `icml forecast --engine lab` |
 | Verify the checkout against `SHA256SUMS` | `icml checksums` |
 | Show what a command would do | `icml <command> --dry-run` |
 | Options of a command | `icml <command> --help` |
 
 When an operation would replace the published base, `rebuild` asks for confirmation; `--yes` skips the question (required when there is no terminal, as in CI). `update` never asks.
+
+### Optional Forecast Lab
+
+The `lab` engine uses the published ICML delivery by default, or the delivery
+given with `--folder`. It compares models by series and writes results to
+`<delivery>_forecast_lab/` or to a new folder given with `--output`.
+
+Install ICML Forecast Lab in its own Python environment. Pass that environment's
+Python executable with `--lab-python`. For an unpacked checkout, also pass its
+`src` directory with `--lab-source`. Separating the environments allows Forecast
+Lab to use different ML dependency versions from the ICML reconstruction.
+
+```powershell
+.\icml forecast --engine lab --horizon 18 --lab-python $ForecastPython --lab-source $ForecastSource
+```
+
+Use `--extra-models global_xgboost global_lightgbm global_catboost ensemble_lgbm_seasonal`
+to include the global ML candidates when their dependencies are installed.
+`pmdarima_auto_arima` is also available as an optional candidate. Add
+`--audit-intervals --reconcile` for the retrospective audit and coherent
+intervals at 6, 12 and 18 months. `--dry-run` previews the invocation.
+The usual `icml forecast` command continues to use Holt-Winters.
 
 ### Rebuild versus update
 

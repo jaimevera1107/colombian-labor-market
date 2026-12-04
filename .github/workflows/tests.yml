@@ -30,8 +30,26 @@ jobs:
           ICML_GOLDEN_DIR: ""  # RC1 references are not in the repository; golden tests skip
         run: python -m pytest -q
 
-      - name: The monthly plan runs on the repository data
-        run: python -m icml recalc --root . --dry-run
+      - name: The anchored plan runs through the latest complete annex pair
+        shell: bash
+        run: |
+          cutoff="$(python - <<'PY'
+          from pathlib import Path
+
+          from icml.domain.cutoff import FROZEN_CUTOFF
+          from icml.ingestion.discovery import detect_cutoff
+          from icml.layout import INGESTION_DIR
+
+          cutoff = detect_cutoff(Path(INGESTION_DIR))["cutoff"]
+          if cutoff is None or cutoff <= FROZEN_CUTOFF:
+              raise SystemExit("Expected a complete monthly annex pair beyond the frozen vintage.")
+          print(cutoff)
+          PY
+          )"
+          ICML_CUTOFF="$cutoff" python -m icml recalc --root . --dry-run
+
+      - name: The public rebuild plan discovers the latest complete annex pair
+        run: python -m icml rebuild --root . --dry-run
 
   reproducible:
     # The exact environment the reference vintage was frozen with.

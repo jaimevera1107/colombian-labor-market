@@ -10,7 +10,7 @@ from pathlib import Path
 
 import numpy as np
 import pandas as pd
-from icml.domain.cutoff import N_MONTHS, ROWS_33
+from icml.domain.cutoff import ACTIVE_CUTOFF, month_labels
 
 PANEL_NAME = "16_matriz_mensual_1993_2026_EXPERIMENTAL.csv"
 INPUT_NAMES = (
@@ -27,7 +27,7 @@ def sha256(path: Path) -> str:
     return d.hexdigest()
 
 
-def validate_bundle(root: Path) -> dict:
+def validate_bundle(root: Path, *, cutoff: str = ACTIVE_CUTOFF) -> dict:
     """Audit frozen or recomputed H16 outputs; no data modification."""
     root=Path(root)
     out=root/"outputs"
@@ -48,8 +48,11 @@ def validate_bundle(root: Path) -> dict:
     expected_cols={"period","dep_code","sector_code","sector_share","employed_full_sector","employed_represented_sector_proxy"}
     if not expected_cols.issubset(mat.columns):
         raise ValueError(f"Missing required columns: {expected_cols-set(mat.columns)}")
-    if len(mat)!=ROWS_33 * 15 or mat.period.nunique()!=N_MONTHS or mat.dep_code.nunique()!=33 or mat.sector_code.nunique()!=15:
-        raise ValueError("H16 panel dimensions differ from expected frozen vintage")
+    expected_periods = set(month_labels(last=cutoff))
+    if (len(mat) != len(expected_periods) * 33 * 15
+            or set(mat.period) != expected_periods
+            or mat.dep_code.nunique() != 33 or mat.sector_code.nunique() != 15):
+        raise ValueError(f"H16 panel dimensions differ from expected cutoff {cutoff}")
     if mat[["period","dep_code","sector_code"]].duplicated().any():
         raise ValueError("Duplicate period-department-sector rows")
     for col in ["sector_share","employed_full_sector","employed_represented_sector_proxy"]:

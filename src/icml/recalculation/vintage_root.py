@@ -24,10 +24,12 @@ Usage (run with ``ICML_CUTOFF`` set to the same cutoff)::
 
 from __future__ import annotations
 
+import csv
 import json
 import os
 import re
 import shutil
+import tempfile
 import tomllib
 from pathlib import Path
 
@@ -128,6 +130,39 @@ def _truncate(path: Path, cutoff: str) -> tuple[bool, int, int]:
     return True, len(frame), int(keep.sum())
 
 
+def _verified_informality_extension(
+    baseline: bytes, generated: bytes, cutoff: str,
+) -> int:
+    """Require original CSV bytes plus a complete later official series grid."""
+    expected = month_labels(FROZEN_CUTOFF, cutoff)[1:]
+    retained, additions = [], {month: set() for month in expected}
+    frozen_keys: set[tuple[str, str, str]] = set()
+    lines = generated.splitlines(keepends=True)
+    fields = next(csv.reader([lines[0].decode("utf-8")]))
+    period_column = fields.index("period_end")
+    retained.append(lines[0])
+    keys = [fields.index(name) for name in ("definition", "domain", "concept")]
+    for line in lines[1:]:
+        row = next(csv.reader([line.decode("utf-8")]))
+        if len(row) != len(fields):
+            raise ValueError("Malformed informality observation.")
+        month = row[period_column][:7]
+        key = tuple(row[index] for index in keys)
+        if month <= FROZEN_CUTOFF:
+            retained.append(line)
+            if month == FROZEN_CUTOFF:
+                frozen_keys.add((key[0], key[1], key[2]))
+        elif month not in additions or key in additions[month]:
+            raise ValueError(f"Unexpected or duplicate informality observation: {month}, {key}")
+        else:
+            additions[month].add(key)
+    if b"".join(retained) != baseline:
+        raise ValueError("New informality workbook revises the frozen observation history.")
+    if not frozen_keys or not all(values == frozen_keys for values in additions.values()):
+        raise ValueError("New informality workbook does not contain the full monthly observation grid.")
+    return sum(len(values) for values in additions.values())
+
+
 def build_vintage_root(root: Path, cutoff: str, workdir: Path) -> dict:
     """Build, in ``workdir``, the project root of an earlier monthly ``cutoff``.
 
@@ -223,6 +258,33 @@ def build_vintage_root(root: Path, cutoff: str, workdir: Path) -> dict:
         replaced = _refresh_last_year(path, rows, keys, last_year)
         reseal[old_hash] = sha256_file(path)
         actions["truncated"][path.relative_to(work).as_posix()] = f"{replaced} rows of {last_year} regenerated; earlier years keep frozen bytes"
+
+    if forward:
+        from icml.informality.extract_annexes import run as extract_informality
+
+        registry = json.loads(
+            (work / "datos/2_procesamiento/catalogos/REGISTRO_EXCEL_ORIGINALES_H29.json")
+            .read_text("utf-8")
+        )
+        original = work / registry["active_roles"]["informality_old_archive"]["path"]
+        baseline = work / (
+            "datos/2_procesamiento/fuentes_preparadas/informalidad/"
+            "informality_source_observations.csv"
+        )
+        with tempfile.TemporaryDirectory(dir=work) as temp:
+            extracted = Path(temp) / "observations"
+            extract_informality(original, work / inf_rel, extracted)
+            new_bytes = (extracted / baseline.name).read_bytes()
+            added = _verified_informality_extension(baseline.read_bytes(), new_bytes, cutoff)
+        before = sha256_file(baseline)
+        _replace_file(baseline, lambda target: target.write_bytes(new_bytes))
+        reseal[before] = sha256_file(baseline)
+        actions["observed_informality_extension"] = {
+            "rows_added": added,
+            "preserved_reference_bytes": True,
+            "source": inf_rel,
+            "source_sha256": sha256_file(work / inf_rel),
+        }
 
     # 4. Roles and catalog: point at the cutoff annexes and proxies.
     registry_path = work / "datos/2_procesamiento/catalogos/REGISTRO_EXCEL_ORIGINALES_H29.json"

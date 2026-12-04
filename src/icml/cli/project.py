@@ -100,11 +100,13 @@ def register(commands: Commands) -> None:
 
     plots = common(commands.add_parser("plots", help="Draw the latest delivery (dashboards per territory and comparatives)"))
     plots.add_argument("--folder", type=Path, help="Delivery to draw (default: the published one)")
-    plots.add_argument("--only", help="national, departments, comparatives (comma-separated)")
+    plots.add_argument("--only", help="national, departments, comparatives, forecasts (comma-separated)")
     plots.add_argument("--universe", help="census or geih (default both)")
     plots.add_argument("--departments", help="Comma-separated DANE codes (default all)")
     plots.add_argument("--format", choices=("png", "pdf", "svg"), default="png")
     plots.add_argument("--force", action="store_true", help="Replace existing figures")
+    plots.add_argument("--forecast-origin", type=Path, help="Earlier delivery with saved forecasts")
+    plots.add_argument("--lab-forecasts", type=Path, help="Full-horizon Forecast Lab CSV")
     plots.set_defaults(handler=run_command)
 
     verify = common(commands.add_parser("verify", help="Audit a delivery"))
@@ -445,6 +447,8 @@ def command_plots(root: Path, args: argparse.Namespace) -> int:
             departments=_csv_list(args.departments),
             fmt=args.format,
             force=args.force,
+            forecast_origin=getattr(args, "forecast_origin", None),
+            lab_forecasts=getattr(args, "lab_forecasts", None),
         )
     except plots.PlotsExist as exc:
         print(exc, file=sys.stderr)

@@ -7,6 +7,7 @@ from pathlib import Path
 
 import pytest
 
+from icml.domain.cutoff import FROZEN_CUTOFF
 from icml.ingestion.discovery import (
     AmbiguousAnnexError,
     annex_for,
@@ -105,10 +106,11 @@ def test_annex_for_returns_the_requested_month(tmp_path):
 
 
 @real
-def test_real_folder_supports_the_august_cutoff():
+def test_real_folder_includes_both_frozen_reference_annexes():
     result = detect_cutoff(INGESTA)
-    assert result["cutoff"] == "2026-08"
-    assert result["pending"] == {"only_mercado_laboral": [], "only_informalidad": []}
+    assert result["cutoff"] >= FROZEN_CUTOFF
+    assert annex_for(INGESTA, "mercado_laboral", FROZEN_CUTOFF).path.is_file()
+    assert annex_for(INGESTA, "informalidad", FROZEN_CUTOFF).path.is_file()
 
 
 @real

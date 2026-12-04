@@ -18,7 +18,6 @@ ALLOWED = {
     # Definition of the constant and its documentation.
     "domain/cutoff.py": 3,
     # Docstrings describing the frozen vintage or source window.
-    "operations/integral.py": 1,
     "sectoral/monthly.py": 1,
     # Identity of a frozen source role (name on disk), not a calendar: the
     # ``informality_current`` role of the original annex.

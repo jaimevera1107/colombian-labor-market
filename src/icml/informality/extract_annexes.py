@@ -54,11 +54,20 @@ def extract_new(cities,national):
     out=[]
     for i,r in enumerate(cities):
         if len(r)<3 or _label(r[1])!='poblacion ocupada':continue
-        if i+2>=len(cities) or _label(cities[i+1][1])!='formal' or _label(cities[i+2][1])!='informal':
+        formal=i+1; informal=i+2
+        # The September 2026 release inserts one completely empty row
+        # between Montería's Formal and Informal rows. Do not skip cells,
+        # labeled rows, a missing measure, or any additional blanks.
+        if informal<len(cities) and all(cell is None for cell in cities[informal]):
+            informal+=1
+        if (informal>=len(cities) or len(cities[formal])<2
+                or len(cities[informal])<2 or _label(cities[formal][1])!='formal'
+                or _label(cities[informal][1])!='informal'):
             raise ValueError(f'The GEIH city structure changed at row {i+1}')
+        block=[r,cities[formal],cities[informal]]
         n=_count_numeric(r,2)
         if n<48:raise ValueError('Cobertura de ciudad reciente insuficiente')
-        out.extend(_triple(cities,i,'2021-01-01',2,n,str(r[0]).strip(),'city',
+        out.extend(_triple(block,0,'2021-01-01',2,n,str(r[0]).strip(),'city',
                            'new_geih_employment_based', 'GEIH Informalidad Agosto 2026/Ciudades'))
     # Tres bloques nacionales: TOTAL / CABECERAS / RURAL; buscan secuencias, no offsets fijos.
     domain='unknown'; found=set()

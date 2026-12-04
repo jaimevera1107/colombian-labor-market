@@ -127,6 +127,35 @@ to include the global ML candidates when their dependencies are installed.
 intervals at 6, 12 and 18 months. `--dry-run` previews the invocation.
 The usual `icml forecast` command continues to use Holt-Winters.
 
+
+### Compare forecast curves and score the next delivery
+
+Run both engines on the same delivery before using the new month as input.
+`icml plots --only forecasts` adds a national rate chart (TD, TO, TGP, TI)
+for each available universe in the normal `index.html`. Pass `--departments
+05,11` for extra territory charts. The standard `icml plots` also includes
+these charts when a forecast exists. Use `--force` only to replace an
+existing plots folder.
+
+Once the next delivery passes verification, compare it with the saved
+forecasts from the previous vintage (example with the August delivery):
+
+```powershell
+.\icml plots --only forecasts --forecast-origin $AugustDelivery
+```
+
+The index links `forecasts/forecast_errors.csv` for realized outcomes.
+Compare both engines and the seasonal naive on the same universe, territory,
+rate, and horizon; the seasonal comparison is the same month last year as
+known in the origin delivery. Positive error means overprediction. Direction
+is measured against the last value known at forecast origin. A single
+realized month is not an assessment of the longer horizons.
+
+If Forecast Lab used a custom output folder, provide its full-horizon
+`forecasts.csv` via `--lab-forecasts`; do not use the executive export at
+6, 12, and 18 months to validate the one-month horizon. With only one
+engine available, the figures show that engine without fabricating the other.
+
 ### Rebuild versus update
 
 | | Rebuild: `rebuild` | Update: `update` |

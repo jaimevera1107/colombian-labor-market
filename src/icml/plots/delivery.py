@@ -72,7 +72,7 @@ SECTOR_NAMES = {
     "NO_INFO": "No information",
 }
 TEXT_COLUMNS = {"Department", "City", "Code", "Sector"}
-GROUPS = ("national", "departments", "comparatives")
+GROUPS = ("national", "departments", "comparatives", "forecasts")
 FORMATS = ("png", "pdf", "svg")
 
 Frames = dict[tuple[str, str, str], pd.DataFrame]
@@ -640,6 +640,7 @@ def write_index(output: Path, items: list[Output], meta: Meta) -> Path:
         "comparatives": "Rate comparatives",
         "national": "National dashboards",
         "departments": "Dashboards by department",
+        "forecasts": "Forecasts and observed outcomes",
     }
     body = []
     for group, heading in sections.items():
@@ -653,6 +654,9 @@ def write_index(output: Path, items: list[Output], meta: Meta) -> Path:
             thumb = f"<img loading='lazy' src='{html.escape(rel)}' alt='{label}'>" if item.path.suffix == ".png" else "<span>PDF/SVG</span>"
             body.append(f"<figure><a href='{html.escape(rel)}'>{thumb}</a><figcaption>{label}</figcaption></figure>")
         body.append("</div>")
+    if (output / "forecasts" / "forecast_errors.csv").is_file():
+        body.append("<p><a href='forecasts/forecast_errors.csv'>"
+                    "Download realized forecast errors (CSV)</a></p>")
     page = (
         "<!doctype html><html lang='en'><meta charset='utf-8'><title>ICML: figures</title>"
         "<style>body{font-family:system-ui,sans-serif;margin:24px;color:#222}h1{margin-bottom:0}"
@@ -669,7 +673,9 @@ def write_index(output: Path, items: list[Output], meta: Meta) -> Path:
         "* `universe_census/` and `universe_geih/`: one national dashboard and one per department "
         "(labor rates, levels, informality and sectoral composition).\n"
         "* `comparatives/`: national census vs GEIH, the 33 departments as small multiples per rate, annual heat maps, "
-        "ranking of the last month and departmental dispersion.\n\n"
+        "ranking of the last month and departmental dispersion.\n"
+        "* `forecasts/`: saved forecast curves, when available, and errors where"
+        " the target month has been observed.\n\n"
         "Grey shading: reconstructed stretch (1993-2000). Dashed line: 2001-01 splice. Pink band (GEIH): "
         "months in which the territory is not represented in the GEIH.\n\n"
         "Generated with `icml plots --folder <delivery>`; no number is changed.\n",
@@ -686,6 +692,19 @@ class PlotsExist(FileExistsError):
     """The output folder exists and ``force`` was not given."""
 
 
+def _forecast_targets(
+    frames: Frames, wanted_codes: tuple[str, ...],
+) -> list[tuple[str | None, str]]:
+    targets: list[tuple[str | None, str]] = [(None, "National")]
+    if wanted_codes:
+        targets.extend(
+            (str(row["Code"]), str(row["Department"]))
+            for _, row in departments(frames).iterrows()
+            if row["Code"] in wanted_codes
+        )
+    return targets
+
+
 def render_delivery(
     folder: Path,
     output: Path | None = None,
@@ -696,6 +715,8 @@ def render_delivery(
     dpi: int = 100,
     fmt: str = "png",
     force: bool = False,
+    forecast_origin: Path | None = None,
+    lab_forecasts: Path | None = None,
 ) -> tuple[Path, int]:
     """Draw the figures of ``folder`` and return the output folder and the count.
 
@@ -713,13 +734,48 @@ def render_delivery(
     if fmt not in FORMATS:
         raise ValueError(f"format: invalid value {fmt!r}; use {list(FORMATS)}")
     output = output or folder.parent / f"{folder.name}{PLOTS_SUFFIX}"
-    if output.exists():
-        if not force:
-            raise PlotsExist(f"{output} already exists. Use --force to replace it.")
-        shutil.rmtree(output)
+    sources = [folder, forecast_origin, lab_forecasts]
+    if any(
+        output.resolve() in (source.resolve(), *source.resolve().parents)
+        for source in sources if source is not None
+    ):
+        raise ValueError("The output cannot contain a source delivery or CSV.")
+    if output.exists() and not force:
+        raise PlotsExist(f"{output} already exists. Use --force to replace it.")
     frames, meta = load_frames(folder)
+    forecasts = pd.DataFrame()
+    if "forecasts" in groups:
+        from icml.plots.forecast import error_rows, load_forecasts, plot_comparison
+
+        forecast_origin = forecast_origin or folder
+        source_frames, source_meta = (
+            (frames, meta) if forecast_origin == folder
+            else load_frames(forecast_origin)
+        )
+        if source_meta.cutoff > meta.cutoff:
+            raise ValueError("Forecast origin comes after the observed data cutoff.")
+        forecasts = load_forecasts(forecast_origin, source_meta.cutoff, lab_csv=lab_forecasts)
+        if forecasts.empty and groups == ("forecasts",):
+            raise ValueError("No forecast CSV found. Run icml forecast first.")
+    if output.exists():
+        shutil.rmtree(output)
     options = Options(tuple(groups), tuple(universes), tuple(departments), dpi, fmt)
     items = build_all(frames, output, meta, options)
+    if not forecasts.empty:
+        for universe in universes:
+            for code, name in _forecast_targets(source_frames, options.departments):
+                path = output / "forecasts" / f"{universe}_{code or 'national'}.{fmt}"
+                if plot_comparison(
+                    forecasts, frames, source_frames, meta, source_meta.cutoff,
+                    universe=universe, code=code, name=name, destination=path, dpi=dpi,
+                ):
+                    _record(options, path, "forecasts", name, universe)
+        scoring = forecasts[forecasts["universe"].isin(universes)]
+        scores = error_rows(scoring, frames, source_frames, source_meta.cutoff)
+        if not scores.empty:
+            score_path = output / "forecasts" / "forecast_errors.csv"
+            score_path.parent.mkdir(parents=True, exist_ok=True)
+            scores.to_csv(score_path, index=False, lineterminator="\n")
     if not items:
         raise ValueError("Nothing could be drawn with those options.")
     write_index(output, items, meta)
@@ -737,6 +793,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--dpi", type=int, default=100)
     parser.add_argument("--format", choices=FORMATS, default="png")
     parser.add_argument("--force", action="store_true", help="Replace the output folder if it exists")
+    parser.add_argument("--forecast-origin", type=Path, help="Earlier delivery with saved forecasts")
+    parser.add_argument("--lab-forecasts", type=Path, help="Full-horizon Forecast Lab CSV")
     args = parser.parse_args(argv)
     try:
         output, count = render_delivery(
@@ -745,6 +803,7 @@ def main(argv: list[str] | None = None) -> int:
             universes=_csv_list(args.universe) or UNIVERSES,
             departments=_csv_list(args.departments),
             dpi=args.dpi, fmt=args.format, force=args.force,
+            forecast_origin=args.forecast_origin, lab_forecasts=args.lab_forecasts,
         )
     except PlotsExist as exc:
         print(exc, file=sys.stderr)

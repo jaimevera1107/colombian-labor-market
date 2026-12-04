@@ -20,7 +20,7 @@ import pandas as pd
 from icml.domain.cutoff import (
     ACTIVE_CUTOFF,
     FROZEN_CUTOFF,
-    N_MONTHS,
+    month_labels,
 )
 
 from icml.operations.frozen_products import verify_products
@@ -171,18 +171,15 @@ def _record_issue(issues: list[dict[str, Any]], code: str, **info: Any) -> None:
     issues.append({"code": code, **info})
 
 
-def _single_periods(df: pd.DataFrame, expected_count: int = N_MONTHS) -> bool:
-    periods = pd.period_range("1993-01", PERIOD_END, freq="M").astype(str)
-    return df.period.nunique() == expected_count and set(df.period.unique()) == set(periods)
-
-
-def audit_products(paths: dict[str, Path]) -> dict[str, Any]:
-    """Numeric cross-component invariants for the same frozen 2026-08 vintage.
+def audit_products(paths: dict[str, Path], *, cutoff: str = ACTIVE_CUTOFF) -> dict[str, Any]:
+    """Numeric cross-component invariants for the same explicit vintage.
 
     Full employed counts are cross-component identities. The H9 CNPV-derived
     represented domain is NOT automatically equal to the H8 labor represented
     domain; inspect its difference, do not impose an invented equality.
     """
+    expected_periods = set(month_labels(last=cutoff))
+    n_months = len(expected_periods)
     issues: list[dict[str, Any]] = []
     for product in SELECTED_IDS:
         if product not in paths or not paths[product].is_file():
@@ -197,7 +194,7 @@ def audit_products(paths: dict[str, Path]) -> dict[str, Any]:
         if set(key) - set(frame.columns):
             _record_issue(issues, "key_columns_missing", product=name)
             continue
-        if frame.duplicated(key).any() or not _single_periods(frame):
+        if frame.duplicated(key).any() or set(frame.period.unique()) != expected_periods:
             _record_issue(issues, "invalid_key_or_month_coverage", product=name)
         frames[name] = frame
         totals[name] = {"rows": len(frame), "months": frame.period.nunique(),
@@ -214,14 +211,14 @@ def audit_products(paths: dict[str, Path]) -> dict[str, Any]:
     ic = frames["informalidad.ciudades"]
     lc = frames["labor.ciudades"]
     for name, frame, expected_rows in (
-        ("labor.departamentos", ld, N_MONTHS * 33),
-        ("informalidad.departamentos", idf, N_MONTHS * 33),
-        ("sectorial.departamental", sd, N_MONTHS * 33 * 15),
-        ("sectorial.nacional", sn, N_MONTHS * 15),
-        ("informalidad.nacionales", inf_nat, N_MONTHS * 2),
-        ("labor.nacionales", ln, N_MONTHS * 2),
-        ("informalidad.ciudades", ic, N_MONTHS * 33),
-        ("labor.ciudades", lc, N_MONTHS * 33),
+        ("labor.departamentos", ld, n_months * 33),
+        ("informalidad.departamentos", idf, n_months * 33),
+        ("sectorial.departamental", sd, n_months * 33 * 15),
+        ("sectorial.nacional", sn, n_months * 15),
+        ("informalidad.nacionales", inf_nat, n_months * 2),
+        ("labor.nacionales", ln, n_months * 2),
+        ("informalidad.ciudades", ic, n_months * 33),
+        ("labor.ciudades", lc, n_months * 33),
     ):
         if len(frame) != expected_rows:
             _record_issue(issues, "unexpected_row_count", product=name,
@@ -238,7 +235,7 @@ def audit_products(paths: dict[str, Path]) -> dict[str, Any]:
                      on=["period", "dep_code"], validate="one_to_one",
                      suffixes=("_labor", "_informality"))
               .merge(sector_rows, on=["period", "dep_code"], validate="one_to_one"))
-    if len(joined) != N_MONTHS * 33:
+    if len(joined) != n_months * 33:
         _record_issue(issues, "department_keys_not_coincident")
     metrics: dict[str, float | int] = {}
 
@@ -273,7 +270,7 @@ def audit_products(paths: dict[str, Path]) -> dict[str, Any]:
     nat_sector = sd.groupby(["period", "sector_code"], as_index=False)[
         ["employed_full_sector", "employed_represented_sector_proxy"]].sum()
     compare = nat_sector.merge(sn, on=["period", "sector_code"], validate="one_to_one")
-    if len(compare) != N_MONTHS * 15:
+    if len(compare) != n_months * 15:
         _record_issue(issues, "national_sector_keys_not_coincident")
     measure("max_sector_national_full_aggregate_people",
             compare.employed_full_sector - compare.occupied_full, 1e-3)
@@ -282,7 +279,7 @@ def audit_products(paths: dict[str, Path]) -> dict[str, Any]:
     full_national = ln[ln.national_type.eq("ICML_COMPLETO")][["period", "employed"]]
     comparison = (ld.groupby("period", as_index=False).employed.sum()
                   .merge(full_national, on="period", validate="one_to_one", suffixes=("_depts", "_nation")))
-    if len(comparison) != N_MONTHS:
+    if len(comparison) != n_months:
         _record_issue(issues, "national_labor_months_missing")
     measure("max_labor_full_national_aggregate_people",
             comparison.employed_depts - comparison.employed_nation, 1e-3)
@@ -290,7 +287,7 @@ def audit_products(paths: dict[str, Path]) -> dict[str, Any]:
     comparison = (idf.groupby("period", as_index=False).informal_full.sum()
                   .merge(inf_full[["period", "informal"]], on="period", validate="one_to_one",
                          suffixes=("_depts", "_nation")))
-    if len(comparison) != N_MONTHS:
+    if len(comparison) != n_months:
         _record_issue(issues, "national_informality_months_missing")
     measure("max_informality_national_full_aggregate_people",
             comparison.informal_full - comparison.informal, 1e-3)
@@ -299,7 +296,7 @@ def audit_products(paths: dict[str, Path]) -> dict[str, Any]:
             lc.merge(ic, on=["period", "city_code"], validate="one_to_one",
                      suffixes=("_lab", "_inf")).employed
             - lc.merge(ic, on=["period", "city_code"], validate="one_to_one").employed_frozen, 1e-3)
-    return {"status": "PASS" if not issues else "FAIL", "period_through": PERIOD_END,
+    return {"status": "PASS" if not issues else "FAIL", "period_through": cutoff,
             "rows": {k: v["rows"] for k, v in totals.items()},
             "products": totals, "metrics": metrics, "issues": issues,
             "notes": ["City signals are nonadditive; never sum to national employment.",
@@ -522,7 +519,8 @@ def run_integral(root: Path, output: Path, *, mode: str = "verify",
                  sources: Path | None = None, configs: Path | None = None,
                  informality_root: Path | None = None,
                  resume_informality: Path | None = None,
-                 resume_sectoral: Path | None = None) -> dict:
+                 resume_sectoral: Path | None = None,
+                 forward_reference: Path | None = None) -> dict:
     """Create new immutable report folder; never mutate or promote frozen data."""
     root = Path(root).resolve()
     dest = Path(output).resolve()
@@ -537,8 +535,13 @@ def run_integral(root: Path, output: Path, *, mode: str = "verify",
     report: dict[str, Any] = {"preflight": p, "mode": mode, "publication_authorized": False,
                               "recalculated_from_sources": False}
     if not p["missing"]:
-        report["frozen_eight_cross_audit"] = audit_products(catalog)
-        report["h16_source_audit"] = validate_bundle(root / "datos/2_procesamiento/sectorial_h16")
+        # Forward runs extend the inputs in a working copy. The source gate
+        # still audits the untouched August reference at its own cutoff;
+        # the recomputed candidate below must match ACTIVE_CUTOFF.
+        reference_cutoff = FROZEN_CUTOFF if forward_reference else ACTIVE_CUTOFF
+        report["frozen_eight_cross_audit"] = audit_products(catalog, cutoff=reference_cutoff)
+        bundle = (forward_reference or root) / "datos/2_procesamiento/sectorial_h16"
+        report["h16_source_audit"] = validate_bundle(bundle, cutoff=reference_cutoff)
     if mode == "verify" or p["missing"] or report.get("frozen_eight_cross_audit", {}).get("status") != "PASS":
         report["status"] = ("VERIFIED_EXISTING_VINTAGE_NOT_REEXECUTED"
                             if not p["missing"] and report.get("frozen_eight_cross_audit", {}).get("status") == "PASS"
@@ -684,7 +687,10 @@ def run_integral(root: Path, output: Path, *, mode: str = "verify",
         # its occupied-level anchor from the official monthly GEIH Excel. This
         # does NOT turn the frozen latent informal rates into official data.
         from icml.operations.informality_lineage import audit_national_h9_lineage
-        report['informality_source_lineage'] = audit_national_h9_lineage(root)
+        report['informality_source_lineage'] = audit_national_h9_lineage(
+            forward_reference or root,
+            cutoff=FROZEN_CUTOFF if forward_reference else ACTIVE_CUTOFF,
+        )
         # Recompute the H5/H6 actual models from H29 Excel-derived source and
         # the newly computed labor inputs, then strictly compare with the
         # frozen selected H6 reference before H9 consumes them.
@@ -693,6 +699,10 @@ def run_integral(root: Path, output: Path, *, mode: str = "verify",
         report['informality_h5_h6'] = rebuild_informality(
             root, prepared_path, labor_quality, regenerated,
             strict_from=labor_change_from)
+        if forward_reference:
+            report['informality_new_vintage_lineage'] = audit_national_h9_lineage(
+                root, cutoff=ACTIVE_CUTOFF, regenerated=regenerated,
+            )
         staged_inf = dest / "informality_inputs"
         # Copy only the required original auxiliary inputs; never rely on global
         # directories or silently reuse earlier component *outputs*.

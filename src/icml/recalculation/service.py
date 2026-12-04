@@ -158,7 +158,10 @@ def run_recalculation(
                 methodology["frozen_parameters_extension"] = "; ".join(
                     f"{rel.split('/')[-1]}: {info['rule']} (+{info['rows_added']} rows)"
                     for rel, info in actions["extended"].items())
-        report = run_integral(source_root, run, mode="recompute")
+        reference = root if ACTIVE_CUTOFF > FROZEN_CUTOFF else None
+        report = run_integral(
+            source_root, run, mode="recompute", forward_reference=reference,
+        )
         require_clean_recompute(report)
         methodology.update(splice_notes(report))
         return products_from_run(run)

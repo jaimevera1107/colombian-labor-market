@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import shutil
 from collections.abc import Callable, Mapping
 from datetime import datetime
 from pathlib import Path
@@ -282,6 +283,7 @@ def build_delivery(
     check_shapes: bool = True,
     fingerprints: Mapping[str, Mapping[str, str]] | None = None,
     inputs_note: Mapping[str, str] | None = None,
+    sectoral_informality: tuple[Path, dict] | None = None,
 ) -> dict:
     """Write the two-universe deliverable into a new timestamped folder.
 
@@ -308,6 +310,8 @@ def build_delivery(
         parameters; the next recalculation compares against them.
     inputs_note : Mapping[str, str], optional
         Extra provenance recorded in the manifest (for example the run id).
+    sectoral_informality : tuple[Path, dict], optional
+        An independently audited supplemental CSV and its audit metadata.
 
     Returns
     -------
@@ -426,6 +430,21 @@ def build_delivery(
             "official observations."
         ),
     }
+    if sectoral_informality is not None:
+        from icml.sectoral.formality import FILENAME, PRODUCT_ID
+
+        source, audit = sectoral_informality
+        target = folder / "experimental" / FILENAME
+        target.parent.mkdir()
+        shutil.copyfile(source, target)
+        manifest["supplemental_outputs"] = {
+            PRODUCT_ID: {
+                "path": target.relative_to(folder).as_posix(),
+                "sha256": sha256_file(target),
+                "bytes": target.stat().st_size,
+                "audit": audit,
+            },
+        }
     (folder / "MANIFEST.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False) + "\n",
         encoding="utf-8",

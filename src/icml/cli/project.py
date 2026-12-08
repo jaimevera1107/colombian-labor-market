@@ -236,6 +236,8 @@ def _confirm(message: str, assume_yes: bool) -> bool:
 def _print_plan(plan: dict, ignored: frozenset[str] = frozenset()) -> None:
     inputs = plan.get("inputs", {})
     print(f"Plan: {plan['mode']} · years: {plan['frozen_years']}")
+    if plan.get("derived_backfill"):
+        print("  Add sectoral informality to the audited current cutoff; no new annexes.")
     for key, label in (("added", "new annexes"), ("modified", "modified"), ("removed", "removed")):
         names = [Path(p).name for p in inputs.get(key, [])]
         if key == "removed":
@@ -311,7 +313,7 @@ def command_run(root: Path, command: str, args: argparse.Namespace) -> int:
         # who runs the month; --verbose keeps them (they are informative when something fails).
         warnings.simplefilter("ignore")
         if not args.dry_run:
-            print("Recomputing (10 to 15 minutes for a rebuild, 8 to 10 for an update)...", flush=True)
+            print("Preparing and auditing the delivery...", flush=True)
     result = service.run_recalculation(
         root,
         mode,
@@ -343,6 +345,9 @@ def _finish(root: Path, folder: Path, *, make_simple: bool) -> int:
     print(f"Audit: {report['status']} ({len(report['checks']) - len(failed)} of {len(report['checks'])} checks)")
     for name in failed:
         print(f"  FAILED: {name}")
+    supplement = folder / "experimental" / "informalidad.sector_departamental.csv"
+    if report["status"] == "PASS" and supplement.is_file():
+        print(f"Experimental sectoral formality: {supplement}")
     if make_simple:
         simple = build_simple(folder)
         print(f"Simple files: {simple['folder']}")

@@ -170,6 +170,7 @@ def run_recalculation(
         result = recalculate(
             root,
             mode,
+            include_sectoral_informality=True,
             anchor_year=anchor,
             runner=runner,
             confirm_total=confirm_total,

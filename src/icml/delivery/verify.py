@@ -276,6 +276,36 @@ def verify_delivery(folder: Path) -> dict:
             "zero_columns": zero_counts,
         })
 
+    supplementary = manifest.get("supplemental_outputs", {})
+    if supplementary:
+        from icml.sectoral.formality import FILENAME, PRODUCT_ID, verify_delivered
+
+        item = supplementary.get(PRODUCT_ID)
+        expected = f"experimental/{FILENAME}"
+        try:
+            if item is None or item["path"] != expected:
+                raise ValueError("Unknown supplemental product or path")
+            path = folder / expected
+            if sha256_file(path) != item["sha256"]:
+                raise ValueError("Sectoral informality checksum mismatch")
+            def source(product: str) -> dict[str, Path]:
+                return {
+                    u: folder / next(
+                        e["path"] for e in manifest["outputs"]
+                        if e["source_product"] == product and e["universe"] == u
+                        and e["path"].endswith(".csv")
+                    )
+                    for u in UNIVERSES
+                }
+            extra = verify_delivered(
+                path, source("informalidad.departamentos"),
+                source("sectorial.departamental"), manifest["cutoff"],
+            )
+            if extra["rows"] != item["audit"]["rows"]:
+                raise ValueError("Sectoral informality manifest row count mismatch")
+            checks.append({"check": PRODUCT_ID, "passed": True, **extra})
+        except (ValueError, OSError, KeyError, TypeError, StopIteration) as exc:
+            checks.append({"check": PRODUCT_ID, "passed": False, "error": str(exc)})
     report = {
         "run_id": manifest["run_id"],
         "status": "PASS" if all(c["passed"] for c in checks) else "FAIL",

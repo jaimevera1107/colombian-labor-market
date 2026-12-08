@@ -100,7 +100,8 @@ def register(commands: Commands) -> None:
 
     plots = common(commands.add_parser("plots", help="Draw the latest delivery (dashboards per territory and comparatives)"))
     plots.add_argument("--folder", type=Path, help="Delivery to draw (default: the published one)")
-    plots.add_argument("--only", help="national, departments, comparatives, forecasts (comma-separated)")
+    plots.add_argument("--output", type=Path, help="Custom destination for the figures")
+    plots.add_argument("--only", help="national, departments, comparatives, forecasts, sectoral-informality (comma-separated)")
     plots.add_argument("--universe", help="census or geih (default both)")
     plots.add_argument("--departments", help="Comma-separated DANE codes (default all)")
     plots.add_argument("--format", choices=("png", "pdf", "svg"), default="png")
@@ -447,6 +448,7 @@ def command_plots(root: Path, args: argparse.Namespace) -> int:
     try:
         output, count = plots.render_delivery(
             folder,
+            output=getattr(args, "output", None),
             groups=_csv_list(args.only) or plots.GROUPS,
             universes=_csv_list(args.universe) or plots.UNIVERSES,
             departments=_csv_list(args.departments),

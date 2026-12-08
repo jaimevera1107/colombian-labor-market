@@ -7,7 +7,8 @@ draws, for both universes:
   (labor rates, levels, informality and sectoral composition);
 * **comparatives** of the main rates (TD, TO, TGP, TI): national census vs
   GEIH, the 33 departments as small multiples, yearly heat maps, ranking of
-  the last month and departmental dispersion around the national value.
+  the last month and departmental dispersion around the national value;
+* **sectoral formality** by department when the experimental panel is included.
 
 It never modifies the delivery and is not needed to compute anything: it
 only reads results. The output folder ``<delivery>_plots/`` keeps its
@@ -72,7 +73,7 @@ SECTOR_NAMES = {
     "NO_INFO": "No information",
 }
 TEXT_COLUMNS = {"Department", "City", "Code", "Sector"}
-GROUPS = ("national", "departments", "comparatives", "forecasts")
+GROUPS = ("national", "departments", "comparatives", "forecasts", "sectoral-informality")
 FORMATS = ("png", "pdf", "svg")
 
 Frames = dict[tuple[str, str, str], pd.DataFrame]
@@ -641,6 +642,7 @@ def write_index(output: Path, items: list[Output], meta: Meta) -> Path:
         "national": "National dashboards",
         "departments": "Dashboards by department",
         "forecasts": "Forecasts and observed outcomes",
+        "sectoral-informality": "Sectoral formality and informality (experimental)",
     }
     body = []
     for group, heading in sections.items():
@@ -674,6 +676,7 @@ def write_index(output: Path, items: list[Output], meta: Meta) -> Path:
         "(labor rates, levels, informality and sectoral composition).\n"
         "* `comparatives/`: national census vs GEIH, the 33 departments as small multiples per rate, annual heat maps, "
         "ranking of the last month and departmental dispersion.\n"
+        "* `sectoral_informality/`: monthly formal and informal rates and latest-month counts by sector and department, when available.\n"
         "* `forecasts/`: saved forecast curves, when available, and errors where"
         " the target month has been observed.\n\n"
         "Grey shading: reconstructed stretch (1993-2000). Dashed line: 2001-01 splice. Pink band (GEIH): "
@@ -690,6 +693,10 @@ def _csv_list(text: str | None) -> tuple[str, ...]:
 
 class PlotsExist(FileExistsError):
     """The output folder exists and ``force`` was not given."""
+
+
+def _department_names(frames: Frames) -> pd.Series:
+    return departments(frames).set_index("Code")["Department"]
 
 
 def _forecast_targets(
@@ -734,6 +741,8 @@ def render_delivery(
     if fmt not in FORMATS:
         raise ValueError(f"format: invalid value {fmt!r}; use {list(FORMATS)}")
     output = output or folder.parent / f"{folder.name}{PLOTS_SUFFIX}"
+    if folder.resolve() in output.resolve().parents:
+        raise ValueError("The output cannot be inside the source delivery.")
     sources = [folder, forecast_origin, lab_forecasts]
     if any(
         output.resolve() in (source.resolve(), *source.resolve().parents)
@@ -743,6 +752,19 @@ def render_delivery(
     if output.exists() and not force:
         raise PlotsExist(f"{output} already exists. Use --force to replace it.")
     frames, meta = load_frames(folder)
+    sectoral = pd.DataFrame()
+    if "sectoral-informality" in groups:
+        from icml.plots.sectoral import load_sectoral, plot_sectoral
+
+        sectoral = load_sectoral(folder)
+        if not sectoral.empty:
+            sectoral = sectoral[sectoral["universe"].isin(universes)]
+            if departments:
+                sectoral = sectoral[sectoral["dep_code"].isin(departments)]
+            if sectoral.empty and set(groups) == {"sectoral-informality"}:
+                raise ValueError("No sectoral informality rows match the selected territories and universes.")
+        elif set(groups) == {"sectoral-informality"}:
+            raise ValueError("No sectoral informality supplement. Run icml update first.")
     forecasts = pd.DataFrame()
     if "forecasts" in groups:
         from icml.plots.forecast import error_rows, load_forecasts, plot_comparison
@@ -761,6 +783,13 @@ def render_delivery(
         shutil.rmtree(output)
     options = Options(tuple(groups), tuple(universes), tuple(departments), dpi, fmt)
     items = build_all(frames, output, meta, options)
+    if not sectoral.empty:
+        names = _department_names(frames)
+        for (universe, code), data in sectoral.groupby(["universe", "dep_code"], sort=True):
+            name = names.get(code, code)
+            path = output / "sectoral_informality" / universe / f"{code}_{slug(name)}.{fmt}"
+            plot_sectoral(data, path, meta, universe=universe, department=name, dpi=dpi)
+            _record(options, path, "sectoral-informality", name, universe)
     if not forecasts.empty:
         for universe in universes:
             for code, name in _forecast_targets(source_frames, options.departments):

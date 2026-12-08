@@ -206,6 +206,11 @@ A `<delivery>_plots/` folder is created with national, departmental and comparat
 
 ## Scope and limits
 
+Monthly deliveries also include the
+[experimental departmental sectoral formality panel](docs/production/SECTORAL_INFORMALITY.md):
+33 territories since January 1993, 12 sector groups plus a residual, with a
+frozen model and no additional monthly input.
+
 The validity of the series depends on the universe, the historical coverage and the documented methodological decisions. In particular:
 
 - **Representativeness differences:** in the GEIH universe the rates of nine territories stay empty between 2001 and 2013 (Arauca, Casanare, Putumayo, San Andrés, Amazonas, Guainía, Guaviare, Vaupés and Vichada) because the survey did not represent them then. **They are not accidental gaps.**

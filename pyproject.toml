@@ -47,6 +47,7 @@ where = ["src"]
 
 [tool.setuptools.package-data]
 "icml.domain" = ["data/*.csv"]
+"icml.sectoral" = ["data/*.json"]
 
 [tool.ruff]
 line-length = 79

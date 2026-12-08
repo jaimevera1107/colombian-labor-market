@@ -79,6 +79,7 @@ def recalculate(
     upto: str | None = None,
     notes: Callable[[], Mapping[str, str]] | None = None,
     software_version: str = "",
+    include_sectoral_informality: bool = False,
 ) -> dict:
     """Plan and, if allowed, run a recalculation.
 
@@ -104,6 +105,8 @@ def recalculate(
     notes : callable, optional
         Called after the recomputation; the returned mapping (for example the
         splices that were enabled) is added to the manifest's ``inputs_note``.
+    include_sectoral_informality : bool
+        Compute the supplemental H9/H16 split after the frozen-year graft.
     verify_content : bool
         Also read both annexes of the cutoff and require that each declares
         that month inside the workbook (the file name only classifies it).
@@ -172,6 +175,15 @@ def recalculate(
             plan["status"] = "BLOCKED"
     if previous is None and mode == ANCHORED and plan["status"] == "NO_CHANGES":
         plan["status"] = "RUN"  # nothing published yet: first delivery
+    # An existing installation can add the derived product at the same cut
+    # without retouching or recomputing the eight previously audited inputs.
+    backfill = bool(
+        include_sectoral_informality and previous and previous["cutoff"] == cutoff
+        and not previous.get("supplemental_outputs") and plan["status"] == "NO_CHANGES"
+    )
+    if backfill:
+        plan["status"] = "RUN"
+        plan["derived_backfill"] = True
     result: dict = {"plan": plan}
     if dry_run or plan["status"] != "RUN":
         return result
@@ -179,15 +191,26 @@ def recalculate(
     moment = (now or datetime.now(TIMEZONE)).astimezone(TIMEZONE)
     staging = root / "datos/2_procesamiento/_corridas" / moment.strftime("%Y-%m-%d_%H%M%S")
     staging.mkdir(parents=True)
-    recomputed = {k: Path(v) for k, v in runner(staging).items()}
     current_dir = root / CURRENT
+    if backfill:
+        from icml.delivery.builder import sha256_file
+
+        recomputed = {spec.product_id: current_dir / f"{spec.product_id}.csv" for spec in SPECS}
+        pointer_meta = json.loads((current_dir / "current.json").read_text(encoding="utf-8"))
+        if pointer_meta["run_id"] != previous["run_id"] or any(
+            sha256_file(path) != previous["inputs"][product]["sha256"]
+            for product, path in recomputed.items()
+        ):
+            raise ValueError("The current base differs from the last audited delivery")
+    else:
+        recomputed = {k: Path(v) for k, v in runner(staging).items()}
     graft_reports: dict[str, dict] = {}
     products: dict[str, Path] = {}
     pointer = current_dir / "current.json"
     if not pointer.is_file() and (current_dir / "vigente.json").is_file():
         pointer = current_dir / "vigente.json"  # bases published before 2.6.0
     use_graft = mode == ANCHORED and pointer.is_file()
-    if use_graft:
+    if use_graft and not backfill:
         grafted_dir = staging / "grafted"
         grafted_dir.mkdir()
         for spec in SPECS:
@@ -203,6 +226,21 @@ def recalculate(
     else:
         products = dict(recomputed)
 
+    supplement = None
+    if include_sectoral_informality:
+        from icml.sectoral.formality import FILENAME, OUTPUT_KEYS, build_panel
+
+        candidate = staging / FILENAME
+        audit = build_panel(
+            products["informalidad.departamentos"],
+            products["sectorial.departamental"], candidate, cutoff,
+        )
+        if use_graft and (current_dir / FILENAME).is_file():
+            assert_frozen_unchanged(
+                read_text_table(current_dir / FILENAME), read_text_table(candidate),
+                policy, keys=OUTPUT_KEYS,
+            )
+        supplement = (candidate, audit)
     manifest = build_delivery(
         products,
         root / OUTPUT,
@@ -213,6 +251,7 @@ def recalculate(
         excel=excel,
         check_shapes=check_shapes,
         fingerprints=current_fp,
+        sectoral_informality=supplement,
         inputs_note={
             "recalculation_plan": plan["status"],
             "anchor_year": str(anchor_year),
@@ -223,7 +262,10 @@ def recalculate(
     # that the next anchored recalculation freezes.
     current_dir.mkdir(parents=True, exist_ok=True)
     for spec in SPECS:
-        shutil.copy2(products[spec.product_id], current_dir / f"{spec.product_id}.csv")
+        if not backfill:
+            shutil.copy2(products[spec.product_id], current_dir / f"{spec.product_id}.csv")
+    if supplement:
+        shutil.copy2(supplement[0], current_dir / supplement[0].name)
     (current_dir / "current.json").write_text(
         json.dumps(
             {"run_id": manifest["run_id"], "mode": mode, "anchor_year": anchor_year, "cutoff": cutoff},

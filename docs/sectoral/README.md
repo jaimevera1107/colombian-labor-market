@@ -1,6 +1,6 @@
-# Sectoral employment: how the experimental product is built (milestones 10 to 17)
+# Sectoral employment: sources, reconstruction and reconciliation
 
-Condensed from the milestone write-ups of 2.2.14–2.2.18 (kept in git history). The sectoral product is **experimental and non-canonical**: it never replaces the labor bases.
+Sectoral employment is a maintained ICML estimate. It reconciles to the labor bases and does not replace them. Departmental monthly estimates are not official DANE observations. For the formal/informal split, see [sectoral formality](../production/SECTORAL_INFORMALITY.md). Earlier milestones and archived evidence keep their original terminology.
 
 ## Observed support
 
@@ -33,7 +33,7 @@ Rules that hold everywhere: a moving quarter or an annual figure constrains its 
 
 ## What is not claimed
 
-Departmental sector labels are never observed; the territorial structure before 2015 is an assumption with a declared half-life. `16_puerta_calidad.json` lists the critical limitations with every run. For months after the frozen cutoff the national composition is carried forward until the H10 extraction of the new annex is wired (see `../production/EXTENSION_BEYOND_FROZEN_CUTOFF.md`).
+The monthly department-by-sector cells are model estimates; the territorial structure before 2015 is an assumption with a declared half-life. `16_puerta_calidad.json` lists the critical limitations with every run. For months after the frozen cutoff, the same-month annex supplies the national mix when it can be extracted; seasonal persistence is the fallback (see `../production/EXTENSION_BEYOND_FROZEN_CUTOFF.md`).
 
 ## Reproduce
 

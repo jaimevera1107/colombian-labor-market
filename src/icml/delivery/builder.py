@@ -360,6 +360,19 @@ def build_delivery(
                 part, added = _represented_sum_columns(
                     part.copy(), frames["labor.departamentos"]
                 )
+            if spec.product_id == "sectorial.nacional":
+                # The frozen reference retains its original evidence labels;
+                # the delivery labels describe the current product.
+                from icml.sectoral.formality import ESTIMATE_STATUS
+
+                part = part.copy()
+                part["source_status"] = part["source_status"].replace(
+                    {"H11_NATIONAL_COMPOSITION_EXPERIMENTAL_OR_ASSUMED_SPLIT":
+                     "H11_NATIONAL_COMPOSITION_MODELED_OR_ASSUMED_SPLIT"}
+                )
+                part["publication_status"] = part["publication_status"].replace(
+                    {"NO_CANONICAL": ESTIMATE_STATUS}
+                )
             part.insert(0, "universe", universe)
             target_dir = folder / f"universe_{universe}" / spec.domain
             target_dir.mkdir(parents=True, exist_ok=True)
@@ -425,16 +438,16 @@ def build_delivery(
         "outputs": outputs,
         "publication_authorized": False,
         "notice": (
-            "Research estimates, not official statistics. Sectorial products "
-            "are experimental; H9 informality lacks direct departmental "
-            "official observations."
+            "ICML estimates are not official DANE statistics. Sectoral estimates "
+            "use the documented ICML methods; H9 informality lacks direct "
+            "official departmental monthly observations."
         ),
     }
     if sectoral_informality is not None:
-        from icml.sectoral.formality import FILENAME, PRODUCT_ID
+        from icml.sectoral.formality import DELIVERED_PATH, ESTIMATE_STATUS, PRODUCT_ID
 
         source, audit = sectoral_informality
-        target = folder / "experimental" / FILENAME
+        target = folder / DELIVERED_PATH
         target.parent.mkdir()
         shutil.copyfile(source, target)
         manifest["supplemental_outputs"] = {
@@ -442,6 +455,8 @@ def build_delivery(
                 "path": target.relative_to(folder).as_posix(),
                 "sha256": sha256_file(target),
                 "bytes": target.stat().st_size,
+                "estimate_status": ESTIMATE_STATUS,
+                "official_dane_statistics": False,
                 "audit": audit,
             },
         }

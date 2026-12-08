@@ -50,8 +50,8 @@ CANDIDATE_FILES = {
     "informalidad.ciudades": "informalidad/13_ciudades_33_1993_2026_RECONSTRUIDAS.csv",
     "informalidad.departamentos": "informalidad/13_departamentos_33_dos_universos_1993_2026_RECONSTRUIDOS.csv",
     "informalidad.nacionales": "informalidad/13_nacionales_2_universos_1993_2026_RECONSTRUIDOS.csv",
-    "sectorial.departamental": "sectorial/sectorial_departamental_1993_2026_EXPERIMENTAL.csv",
-    "sectorial.nacional": "sectorial/sectorial_nacional_1993_2026_EXPERIMENTAL.csv",
+    "sectorial.departamental": "sectorial/sectorial_departamental.csv",
+    "sectorial.nacional": "sectorial/sectorial_nacional.csv",
 }
 #: Where the platform the reference vintage was computed on is recorded.
 REFERENCE_PLATFORM_FILE = "datos/2_procesamiento/productos_congelados/REFERENCE_PLATFORM.json"
@@ -555,7 +555,7 @@ def run_integral(root: Path, output: Path, *, mode: str = "verify",
             raise ValueError("Both completed H9/H16 runs required, exclusively with recompute-components")
         dest.mkdir(parents=True)
         try:
-            from icml.sectoral.integral import export_experimental
+            from icml.sectoral.integral import export_estimates
             labor_quality = dest / "labor" / "quality" / "products"
             labor_quality.mkdir(parents=True)
             for part in ("ciudades", "departamentos", "nacionales"):
@@ -568,7 +568,9 @@ def run_integral(root: Path, output: Path, *, mode: str = "verify",
             report["informality"] = _verify_completed_informality_run(Path(resume_informality), labor_quality)
             report["sectoral_predictor"] = _verify_completed_sector_run(Path(resume_sectoral), labor_quality)
             shutil.copytree(Path(resume_informality), dest / "informalidad")
-            report["sectoral_export"] = export_experimental(Path(resume_sectoral), dest / "sectorial")
+            report["sectoral_export"] = export_estimates(
+                Path(resume_sectoral), dest / "sectorial", reference_labels=True,
+            )
             candidate_paths = {k: dest / v for k, v in CANDIDATE_FILES.items()}
             report["candidate_cross_audit"] = audit_products(candidate_paths)
             report["comparison_eight_products"] = compare_candidate(catalog, candidate_paths)
@@ -594,7 +596,7 @@ def run_integral(root: Path, output: Path, *, mode: str = "verify",
     try:
         from icml.pipeline.chain import run_all
         from icml.informality.finalize_block import run as compute_informality
-        from icml.sectoral.integral import run_predictor, export_experimental
+        from icml.sectoral.integral import run_predictor, export_estimates
         from icml.operations.excel_staging import run as prepare_all_excel
         from icml.operations.prepared_sources import (
             stage_labor_source_view, stage_h16_inputs, sha256 as source_sha256,
@@ -747,7 +749,9 @@ def run_integral(root: Path, output: Path, *, mode: str = "verify",
             "departmental labor replaced by freshly computed labor output"
         )
         report["sectoral_predictor"] = run_predictor(stage_h16, dest / "sectorial_calculo")
-        report["sectoral_export"] = export_experimental(dest / "sectorial_calculo", dest / "sectorial")
+        report["sectoral_export"] = export_estimates(
+            dest / "sectorial_calculo", dest / "sectorial", reference_labels=True,
+        )
         candidate_paths = {product: dest / rel for product, rel in CANDIDATE_FILES.items()}
         report["candidate_cross_audit"] = audit_products(candidate_paths)
         report["comparison_eight_products"] = compare_candidate(catalog, candidate_paths)

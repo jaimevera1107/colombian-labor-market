@@ -9,7 +9,7 @@ import pytest
 
 from icml import __version__
 from icml.pipeline.stage_registry import STAGE_SPECS
-from icml.sectoral.integral import validate_bundle, run_predictor, export_experimental
+from icml.sectoral.integral import validate_bundle, run_predictor, export_estimates, export_experimental
 from icml.sectoral import predictive_integration as h16_integracion
 
 ROOT = Path(__file__).resolve().parents[2]
@@ -69,3 +69,18 @@ def test_explicit_export_preserves_provenance_and_no_city_invention(tmp_path):
     assert (tmp_path/'export'/'sectorial_departamental_1993_2026_EXPERIMENTAL.csv').is_file()
     assert (tmp_path/'export'/'sectorial_nacional_1993_2026_EXPERIMENTAL.csv').is_file()
     assert not (tmp_path/'export'/'ciudades.csv').exists()
+
+
+def test_export_estimates_uses_maintained_product_labels(tmp_path):
+    import pandas as pd
+    from icml.sectoral.formality import ESTIMATE_STATUS
+
+    folder = tmp_path / "current"
+    report = export_estimates(FROZEN, folder)
+    assert report["status"] == ESTIMATE_STATUS
+    assert not report["official_dane_statistics"]
+    assert (folder / "sectorial_departamental.csv").is_file()
+    data = pd.read_csv(folder / "sectorial_nacional.csv")
+    assert set(data["publication_status"]) == {ESTIMATE_STATUS}
+    assert data["occupied_full"].gt(0).any()
+    assert not list(folder.glob("*EXPERIMENTAL*"))

@@ -34,7 +34,7 @@ from icml.layout import (
     find_project_root,
 )
 
-COMMANDS = ("status", "rebuild", "update", "plots", "verify", "checksums", "report", "forecast")
+COMMANDS = ("status", "rebuild", "update", "plots", "verify", "checksums", "report", "forecast", "export")
 _MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 #: Environment variable that fixes the calendar of a process (see ``_relaunch``).
 CUTOFF_ENV = "ICML_CUTOFF"
@@ -85,15 +85,22 @@ def register(commands: Commands) -> None:
     update.add_argument("--verbose", action="store_true", help="Show library warnings and the full plan")
     update.set_defaults(handler=run_command)
 
+    export = common(commands.add_parser("export", help="Export tables by universe in CSV, Excel, or both"))
+    export.add_argument("--folder", type=Path, help="Delivery to export (default: the published one)")
+    export.add_argument("--output", type=Path, help="New destination (default: <delivery>_tables)")
+    export.add_argument("--universe", choices=("icml", "census", "geih", "both"), default="both")
+    export.add_argument("--format", choices=("csv", "xlsx", "both"), default="both")
+    export.set_defaults(handler=run_command)
+
     report = common(commands.add_parser("report", help="Statistical diagnostics of the newest month of a delivery"))
     report.add_argument("--folder", type=Path, help="Delivery to diagnose (default: the published one)")
     report.add_argument("--previous", type=Path, help="Earlier delivery to measure revisions against (default: the one before)")
     report.set_defaults(handler=run_command)
 
-    forecast = common(commands.add_parser("forecast", help="EXPERIMENTAL univariate forecasts of the delivered series"))
+    forecast = common(commands.add_parser("forecast", help="Forecast Lab: forecast the delivered series on demand"))
     forecast.add_argument("--folder", type=Path, help="Delivery to forecast from (default: the published one)")
     forecast.add_argument("--horizon", type=int, default=12, help="Months ahead (default 12)")
-    forecast.add_argument("--fit-years", type=int, help="Legacy years of history used to fit (default 10)")
+    forecast.add_argument("--fit-years", type=int, help="Years of history used to fit the models (default 10)")
     forecast.add_argument("--force", action="store_true", help="Replace existing forecasts")
     forecast_lab.register_options(forecast)
     forecast.set_defaults(handler=run_command)
@@ -237,7 +244,9 @@ def _confirm(message: str, assume_yes: bool) -> bool:
 def _print_plan(plan: dict, ignored: frozenset[str] = frozenset()) -> None:
     inputs = plan.get("inputs", {})
     print(f"Plan: {plan['mode']} · years: {plan['frozen_years']}")
-    if plan.get("derived_backfill"):
+    if plan.get("delivery_promotion"):
+        print("  Publish the existing audited sectoral estimates with the maintained ICML layout; no new annexes.")
+    elif plan.get("derived_backfill"):
         print("  Add sectoral informality to the audited current cutoff; no new annexes.")
     for key, label in (("added", "new annexes"), ("modified", "modified"), ("removed", "removed")):
         names = [Path(p).name for p in inputs.get(key, [])]
@@ -346,12 +355,14 @@ def _finish(root: Path, folder: Path, *, make_simple: bool) -> int:
     print(f"Audit: {report['status']} ({len(report['checks']) - len(failed)} of {len(report['checks'])} checks)")
     for name in failed:
         print(f"  FAILED: {name}")
-    supplement = folder / "experimental" / "informalidad.sector_departamental.csv"
-    if report["status"] == "PASS" and supplement.is_file():
-        print(f"Experimental sectoral formality: {supplement}")
-    if make_simple:
-        simple = build_simple(folder)
-        print(f"Simple files: {simple['folder']}")
+    if report["status"] == "PASS":
+        manifest = json.loads((folder / "MANIFEST.json").read_text("utf-8"))
+        sectoral = manifest.get("supplemental_outputs", {}).get("informalidad.sector_departamental")
+        if sectoral:
+            print(f"ICML sectoral formality: {folder / sectoral['path']}")
+        if make_simple:
+            simple = build_simple(folder)
+            print(f"Simple files: {simple['folder']}")
     integral = folder / "INTEGRAL_RECOMPUTE_REPORT.json"
     if integral.is_file():
         info = json.loads(integral.read_text("utf-8"))
@@ -394,6 +405,25 @@ def _write_monthly_report(root: Path, folder: Path, previous: Path | None = None
     return report
 
 
+def command_export(root: Path, args: argparse.Namespace) -> int:
+    """Export a verified delivery to its own directory without recomputing it."""
+    from icml.delivery.simple import build_simple
+    from icml.delivery.verify import verify_delivery
+
+    folder = _delivery_folder(root, args.folder)
+    if verify_delivery(folder, write_report=False)["status"] != "PASS":
+        raise ValueError("The delivery failed verification; run icml verify for details.")
+    universe = "census" if args.universe == "icml" else args.universe
+    universes = ("census", "geih") if universe == "both" else (universe,)
+    output = args.output or folder.parent / f"{folder.name}_tables"
+    result = build_simple(
+        folder, output, csv=args.format != "xlsx", excel=args.format != "csv",
+        universes=universes, stable_names=True,
+    )
+    print(f"{len(result['files'])} tables exported to {result['folder']} (see EXPORT_MANIFEST.json)")
+    return EXIT_OK
+
+
 def command_report(root: Path, args: argparse.Namespace) -> int:
     """Write the statistical diagnostics of a delivery's newest month."""
     folder = _delivery_folder(root, args.folder)
@@ -402,31 +432,8 @@ def command_report(root: Path, args: argparse.Namespace) -> int:
 
 
 def command_forecast(root: Path, args: argparse.Namespace) -> int:
-    """Generate forecasts next to a delivery using the selected engine."""
-    folder = _delivery_folder(root, args.folder)
-    if args.engine == "lab":
-        return forecast_lab.run(folder, args)
-    forecast_lab.validate_legacy_options(args)
-
-    import shutil
-
-    from icml.forecast import FORECAST_SUFFIX, forecast_delivery
-
-    output = folder.parent / f"{folder.name}{FORECAST_SUFFIX}"
-    if args.dry_run:
-        print(f"Holt-Winters forecast: {folder} -> {output} ({args.horizon} months)")
-        return EXIT_OK
-    if output.exists():
-        if not args.force:
-            print(f"{output} already exists. Use --force to replace it.", file=sys.stderr)
-            return EXIT_ACTION
-        shutil.rmtree(output)
-    print(f"Forecasting {folder.name} ({args.horizon} months ahead, EXPERIMENTAL)...")
-    fit_years = 10 if args.fit_years is None else args.fit_years
-    summary = forecast_delivery(folder, horizon=args.horizon, fit_years=fit_years, output=output)
-    print(f"{summary['series_forecast']} series forecast, {summary['series_skipped']} skipped -> {output}")
-    print("These are univariate forecasts: departments do not add to the national and rates are not derived from levels.")
-    return EXIT_OK
+    """Run Forecast Lab separately from estimation and monthly update."""
+    return forecast_lab.run(_delivery_folder(root, args.folder), args)
 
 
 # ----------------------------------------------------------------------------- plots / verify
@@ -509,11 +516,13 @@ def run_command(args: argparse.Namespace) -> int:
             return command_plots(root, args)
         if args.command == "checksums":
             return command_checksums(root, args)
+        if args.command == "export":
+            return command_export(root, args)
         if args.command == "report":
             return command_report(root, args)
         if args.command == "forecast":
             return command_forecast(root, args)
         return command_verify(root, args)
-    except (FileNotFoundError, ValueError) as exc:
+    except (FileNotFoundError, FileExistsError, ValueError) as exc:
         print(f"\n{exc}", file=sys.stderr)
         return EXIT_ERROR

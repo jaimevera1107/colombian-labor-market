@@ -8,7 +8,7 @@ draws, for both universes:
 * **comparatives** of the main rates (TD, TO, TGP, TI): national census vs
   GEIH, the 33 departments as small multiples, yearly heat maps, ranking of
   the last month and departmental dispersion around the national value;
-* **sectoral formality** by department when the experimental panel is included.
+* **sectoral formality** by department when the ICML panel is included.
 
 It never modifies the delivery and is not needed to compute anything: it
 only reads results. The output folder ``<delivery>_plots/`` keeps its
@@ -642,7 +642,7 @@ def write_index(output: Path, items: list[Output], meta: Meta) -> Path:
         "national": "National dashboards",
         "departments": "Dashboards by department",
         "forecasts": "Forecasts and observed outcomes",
-        "sectoral-informality": "Sectoral formality and informality (experimental)",
+        "sectoral-informality": "Sectoral formality and informality (ICML estimates)",
     }
     body = []
     for group, heading in sections.items():

@@ -545,3 +545,14 @@ def test_verify_delivery_runs_its_checks_on_a_synthetic_delivery_and_detects_tam
     tampered = verify_delivery(folder)
     assert tampered["status"] != "PASS"
     assert any(not c["passed"] for c in tampered["checks"])
+
+
+def test_verify_delivery_can_check_without_writing_report(products, tmp_path):
+    from icml.delivery.verify import verify_delivery
+
+    manifest = _build(products, tmp_path)
+    folder = tmp_path / "salida" / manifest["run_id"]
+    target = folder / "VERIFICATION.json"
+    before = target.read_bytes() if target.exists() else None
+    verify_delivery(folder, write_report=False)
+    assert (target.read_bytes() if target.exists() else None) == before

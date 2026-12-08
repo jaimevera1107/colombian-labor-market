@@ -6,27 +6,27 @@
 
   *Reconstruction, monthly update and validation of Colombian labor-market series.*
 
-  [![Version](https://img.shields.io/badge/version-2.6.1-183153?style=flat-square)](CHANGELOG.md)
-  ![Cutoff](https://img.shields.io/badge/cutoff-2026--08-536779?style=flat-square)
+  [![Version](https://img.shields.io/badge/version-2.7.0-183153?style=flat-square)](CHANGELOG.md)
+  ![Cutoff](https://img.shields.io/badge/cutoff-2026--09-536779?style=flat-square)
   ![Python](https://img.shields.io/badge/Python-3.11%2B-376994?style=flat-square)
   [![License](https://img.shields.io/badge/license-MIT-536779?style=flat-square)](LICENSE)
   ![Use](https://img.shields.io/badge/use-research-687687?style=flat-square)
 
-  [**Quick start**](#quick-start) · [**Commands**](#commands) · [**Monthly update**](#monthly-update) · [**Scope and limits**](#scope-and-limits) · [**Documentation**](#documentation)
+  [**Two universes**](#what-the-two-universes-mean) · [**Quick start**](#quick-start) · [**Commands**](#commands) · [**Monthly update**](#monthly-update) · [**Scope and limits**](#scope-and-limits) · [**Documentation**](#documentation)
 
 </div>
 
 ---
 
-ICML assembles monthly series of **labor market, informality and sectoral employment** for **33 Colombian territories**, from **January 1993**, in two universes:
+ICML assembles monthly series of **labor market, informality and employment by sector and formality** for **33 Colombian territories**, from **January 1993**, in two universes:
 
-- **Census:** coverage of the whole territory.
+- **ICML (census):** coverage of the whole territory.
 - **GEIH:** coverage of the population represented by the Gran Encuesta Integrada de Hogares.
 
 The repository holds the code, the inputs, the frozen processing parameters, the tests and the delivery pipeline, so research results can be **rebuilt and verified** without any external file.
 
 > [!IMPORTANT]
-> **ICML results are research products and are not official DANE statistics.** This is version **2.6.1**, with cutoff **2026-08**.
+> **ICML results are research products and are not official DANE statistics.** This is version **2.7.0**, with a documented cutoff of **2026-09**.
 
 ## At a glance
 
@@ -37,54 +37,128 @@ The repository holds the code, the inputs, the frozen processing parameters, the
 | **Universes** | Census and GEIH |
 | **Content** | Labor market, informality and employment by sector |
 | **Periodic inputs** | Two DANE annexes of the same month |
-| **Quality** | 52 automatic checks per delivery |
-| **Latest documented version** | `2.6.1` · cutoff `2026-08` |
+| **Quality** | 53 automatic checks when the sectoral formality panel is included |
+| **Latest documented version** | `2.7.0` · cutoff `2026-09` |
+
+## What the two universes mean
+
+![Two population universes: survey coverage for GEIH and full territorial coverage for ICML](docs/images/icml-universes.svg)
+
+| Use | GEIH universe (`geih`) | ICML census universe (`census`) |
+|:--|:--|:--|
+| **Population** | The population represented by the GEIH design and official expansion factors at each date. “National” means the published survey domain, not every resident. | The entire territory, using the adjusted CNPV 2018 population and projections as demographic anchors. ICML models the geographic complement not represented by GEIH. |
+| **Territorial scale** | Observed domains where published, plus ICML reconstructions or estimates where no equivalent monthly annex cell exists. Survey coverage varies over time. | 33 territorial units (32 departments plus Bogotá D.C.), including areas outside the survey domains. It is not a second survey or a monthly census count. |
+| **Cities** | GEIH domains and other urban signals identified in the outputs. | Where the delivery shares urban series across universes, those retain their GEIH domains. Do not sum them into a census national total. |
+| **Department × sector formality** | ICML model estimates for the GEIH scope. | The same ICML method applied to whole-territory estimates. The training reference covers 23 territories; the remaining 10 are marked as extrapolated. This is separate from the 12 sector groups and the `SIN_MAPEO` residual. |
+
+For the **September 2026 repo cutoff**, ICML uses the DANE GEIH 2018 framework
+and the two releases below. The dates are publication dates, not reference
+periods. For newer cuts consult DANE and use the two annexes for the same
+closing month.
+
+| Official reference | Publication | Source |
+|:--|:--|:--|
+| Monthly labor market, September 2026 | 30 Oct 2026 | [DANE bulletin](https://www.dane.gov.co/files/operaciones/GEIH/bol-GEIH-sep2026.pdf) · [Excel annex](https://www.dane.gov.co/files/operaciones/GEIH/anex-GEIH-sep2026.xlsx) |
+| Informal employment, July–September 2026 | 13 Nov 2026 | [DANE bulletin](https://www.dane.gov.co/files/operaciones/GEIH/bol-GEIHEISS-jul-sep2026.pdf) · [Excel annex and SAS/Stata code](https://www.dane.gov.co/files/operaciones/GEIH/anex-GEIHEISS-jul-sep2026.xlsx) |
+| GEIH survey design and variables | 2018 sampling framework | [DANE 2026 microdata and methodology](https://microdatos.dane.gov.co/index.php/catalog/900/study-description) |
+| CNPV and demographic coverage | 2018 census base | [DANE population projections and backcasts](https://www.dane.gov.co/index.php/estadisticas-por-tema/demografia-y-poblacion/proyecciones-de-poblacion) · [ICML census bridge](docs/census/README.md) |
+
+### What matches DANE, and by how much?
+
+| September 2026 comparison | DANE | ICML output | How to read the difference |
+|:--|--:|--:|:--|
+| National GEIH unemployment rate | 8.0170% | 8.0170% | Direct monthly GEIH reference; the observed national labor rates match to below 0.0001 percentage points across the 304 comparable months in the annex. |
+| National GEIH employment | 24,249,269 | 24,249,269 | Same reference, shown to the nearest person. Across the six comparable national labor counts, the largest absolute gap was under 0.05 person (less than 0.000003%). |
+| National GEIH informal share, July–September | 54.51% | 54.30% | −0.21 pp. ICML estimates monthly values. Compare the ratio of summed informal and employed counts over the same three months, not the September rate alone. |
+| GEIH manufacturing employment, September | 2,773,473 | 2,800,847 | +0.99%. ICML's national sum of territorial sector estimates is not a copy of the monthly annex. With mining and utilities grouped as published, the largest relative gap across the 13 published groups plus the residual was 1.71% in this snapshot. |
+| Population, GEIH domain versus whole territory | 52,671,067 | 53,894,080 | +2.32% in the **ICML census** universe. This is a coverage difference, not a replication error. |
+
+The **monthly departmental informal series, with or without a sector split,
+are estimated by ICML**. The monthly annexes used here do not publish a
+department-by-month counterpart. The DANE informal employment annex does
+report some national and urban sector results on rolling quarters, not this
+departmental panel. The sectoral formality model was trained using weighted
+annual aggregates prepared from **2021–2025 GEIH microdata** for 23
+territories. Reproducing monthly releases only needs the two annexes; the
+microdata are neither bundled nor required for routine updates. See the
+[formal/informal methodology](docs/production/SECTORAL_INFORMALITY.md)
+and the [audit notes and sources](docs/production/DANE_COMPARISON.md).
+
+## What the results look like
+
+### National reconstruction
+
+Monthly labor market and sectoral composition in Colombia, January 1993 to
+September 2026 (ICML universe).
+
+![Colombia: historical labor-market rates, levels, informality and sectoral composition](docs/images/national-labor-market.png)
+
+### Departmental example: Antioquia
+
+Monthly formal and informal employment rates by sector, with employment counts
+at the September 2026 cutoff (ICML universe).
+
+![Antioquia: formality and informality by sector](docs/images/antioquia-sectoral-formality.png)
+
+### Forecast example
+
+The four national rates in the ICML universe, using the September 2026
+delivery as the origin and forecasting the next 12 months.
+
+![Forecast Lab: national unemployment, employment, participation and informality rates](docs/images/national-forecast.png)
 
 ## Quick start
 
-### 1. Prepare the environment
+### 1. Clone and install
 
-**Python 3.11 or later.** From the project root, run the installer:
-
-| System | Install | Example |
-|:--|:--|:--|
-| Windows · PowerShell | double-click `install.bat` | `.\icml status` |
-| Windows · CMD | double-click `install.bat` | `icml status` |
-| Linux / macOS | `./install.sh` | `./icml.sh status` |
-
-The installer creates `.venv` and installs ICML like any library: `pip install -e ".[dev]"`, with every dependency (including `tempdisagg`) resolved from PyPI within the ranges declared in `pyproject.toml`. **You do not need to activate the environment to use the `icml` shortcut.**
-
-To reproduce the exact environment the reference vintage was frozen with (Python 3.12, versions pinned in `requirements/lock-py312.txt`), run `./install.sh --locked` or `install.bat --locked`. The eight frozen products are the same under both environments (see CHANGELOG 2.6.0).
-
-### 2. Check the status
+Git and Python 3.12 are required for the locked example below. Use a new,
+empty directory for a clean test. The installer sets up a local `.venv`;
+there is no need to activate it.
 
 ```powershell
-.\icml status
+git clone https://github.com/jaimevera1107/colombian-labor-market.git ICML
+Set-Location ICML
+.\install.bat --locked
+.\icml.bat checksums --strict
+.\.venv\Scripts\python.exe -m pytest -q
 ```
 
-It lists the available annexes, the published base and the next step. On a fresh clone there is no published base yet: the products are generated locally.
-
-### 3. Run the whole flow
-
-To rebuild everything from scratch through July, update with August and draw the figures:
+### 2. Build, audit and export the included September cutoff
 
 ```powershell
-.\icml rebuild --through 2026-07 --yes
-.\icml update
-.\icml plots
+.\icml.bat status
+.\icml.bat rebuild --through 2026-09 --yes
+.\icml.bat verify
+.\icml.bat report
+.\icml.bat export --format both
 ```
 
-Or, equivalently, with `python -m icml` (useful when working on the package without the wrapper):
+Use `rebuild` for a fresh clone. For an existing verified September delivery
+from before version 2.7, use `update --through 2026-09 --dry-run`, then
+`update --through 2026-09` to promote the layout without rebuilding it.
+For a new month, put both annexes in their input folders and preview with
+`update --dry-run` before running `update`. Use `verify` on the new delivery
+before exporting or forecasting.
 
-```bash
-python -m icml rebuild --root . --through 2026-07 --yes
-python -m icml update --root .
-python -m icml plots --root .
+### 3. Forecast and open the charts
+
+```powershell
+.\icml.bat forecast --dry-run
+.\icml.bat forecast --horizon 12
+.\icml.bat plots
 ```
 
-This flow **rebuilds and publishes** a base. Read the precautions and checks in [TESTING.md](TESTING.md) first. To see what a command would do without computing anything, add `--dry-run`.
+Open the printed `index.html`. To generate only the forecast charts without
+replacing the full gallery:
 
-> In the examples below `icml` is a generic name. In PowerShell type `.\icml`; in Linux/macOS, `./icml.sh`.
+```powershell
+.\icml.bat plots --only forecasts --output .\datos\3_salida\forecast_charts
+```
+
+On Linux or macOS use `./install.sh --locked`, `./icml.sh` in place of
+`.\icml.bat`, and `.venv/bin/python -m pytest -q`. On any system you can
+also use `python -m icml` from the installed environment. See [the testing
+guide](TESTING.md) before rebuilding an existing base.
 
 ## Commands
 
@@ -94,67 +168,39 @@ This flow **rebuilds and publishes** a base. Read the precautions and checks in 
 | Rebuild the whole history from scratch | `icml rebuild` |
 | Rebuild through a given month | `icml rebuild --through 2026-07` |
 | Update the published base with the processable months | `icml update` |
+| Export CSV and Excel by universe | `icml export --format both` |
 | Draw the latest delivery | `icml plots` |
 | Run the delivery audits again | `icml verify` |
 | Statistical diagnostics of the newest month (z-scores, YoY, revisions) | `icml report` |
-| EXPERIMENTAL 12-month univariate forecasts of every series | `icml forecast` |
-| Optional Forecast Lab engine with model comparison | `icml forecast --engine lab` |
+| Run Forecast Lab separately from updates | `icml forecast` |
 | Verify the checkout against `SHA256SUMS` | `icml checksums` |
 | Show what a command would do | `icml <command> --dry-run` |
 | Options of a command | `icml <command> --help` |
 
 When an operation would replace the published base, `rebuild` asks for confirmation; `--yes` skips the question (required when there is no terminal, as in CI). `update` never asks.
 
-### Optional Forecast Lab
+### Forecast on demand
 
-The `lab` engine uses the published ICML delivery by default, or the delivery
-given with `--folder`. It compares models by series and writes results to
-`<delivery>_forecast_lab/` or to a new folder given with `--output`.
-
-Install ICML Forecast Lab in its own Python environment. Pass that environment's
-Python executable with `--lab-python`. For an unpacked checkout, also pass its
-`src` directory with `--lab-source`. Separating the environments allows Forecast
-Lab to use different ML dependency versions from the ICML reconstruction.
+`icml forecast` uses the built-in Forecast Lab engine. Holt-Winters is one of
+its models. Forecasts are saved separately from the historical data:
+`icml rebuild` and `icml update` never run them.
 
 ```powershell
-.\icml forecast --engine lab --horizon 18 --lab-python $ForecastPython --lab-source $ForecastSource
+.\icml.bat forecast --horizon 12
+.\icml.bat plots --only forecasts
 ```
 
-Use `--extra-models global_xgboost global_lightgbm global_catboost ensemble_lgbm_seasonal`
-to include the global ML candidates when their dependencies are installed.
-`pmdarima_auto_arima` is also available as an optional candidate. Add
-`--audit-intervals --reconcile` for the retrospective audit and coherent
-intervals at 6, 12 and 18 months. `--dry-run` previews the invocation.
-The usual `icml forecast` command continues to use Holt-Winters.
+For a later observed delivery, use `icml plots --only forecasts --forecast-origin
+<earlier-delivery>` to compare the saved forecast with realized outcomes. Compare
+the same universe, territory, rate and horizon. A forecast is not an official
+observation. The [Forecast Lab guide](docs/production/FORECAST.md) describes
+model selection, interval calibration, reconciliation and output files.
 
+### Export tables
 
-### Compare forecast curves and score the next delivery
-
-Run both engines on the same delivery before using the new month as input.
-`icml plots --only forecasts` adds a national rate chart (TD, TO, TGP, TI)
-for each available universe in the normal `index.html`. Pass `--departments
-05,11` for extra territory charts. The standard `icml plots` also includes
-these charts when a forecast exists. Use `--force` only to replace an
-existing plots folder.
-
-Once the next delivery passes verification, compare it with the saved
-forecasts from the previous vintage (example with the August delivery):
-
-```powershell
-.\icml plots --only forecasts --forecast-origin $AugustDelivery
-```
-
-The index links `forecasts/forecast_errors.csv` for realized outcomes.
-Compare both engines and the seasonal naive on the same universe, territory,
-rate, and horizon; the seasonal comparison is the same month last year as
-known in the origin delivery. Positive error means overprediction. Direction
-is measured against the last value known at forecast origin. A single
-realized month is not an assessment of the longer horizons.
-
-If Forecast Lab used a custom output folder, provide its full-horizon
-`forecasts.csv` via `--lab-forecasts`; do not use the executive export at
-6, 12, and 18 months to validate the one-month horizon. With only one
-engine available, the figures show that engine without fabricating the other.
+`icml export` writes CSV and Excel tables in a separate, run-specific directory.
+Use `--universe icml` or `--universe geih` for one universe, and `--format csv`
+or `--format xlsx` for one format. See the [delivery and export guide](docs/production/EXPORTS.md).
 
 ### Rebuild versus update
 
@@ -192,7 +238,7 @@ The routine uses **two official DANE Excel files of the same month**:
 ```
 
 > [!NOTE]
-> **Months after August 2026.** The frozen parameters (census bridge, informality priors, national sectoral composition) are frozen through `2026-08`. For a later month they are carried forward with explicit rules and the products say so (`prior_provenance`, `source_status`); see [EXTENSION_BEYOND_FROZEN_CUTOFF.md](docs/production/EXTENSION_BEYOND_FROZEN_CUTOFF.md). The first real month after August is the first end-to-end test of that path: run `icml update --dry-run` first and review the manifest.
+> **Months after August 2026.** The frozen parameters (census bridge, informality priors, national sectoral composition) are frozen through `2026-08`. For a later month they are carried forward with explicit rules and the products say so (`prior_provenance`, `source_status`); see [EXTENSION_BEYOND_FROZEN_CUTOFF.md](docs/production/EXTENSION_BEYOND_FROZEN_CUTOFF.md). September 2026 is included and exercises this path. Run `icml update --dry-run` first and review the manifest.
 
 ### Figures
 
@@ -203,12 +249,12 @@ icml plots --departments 05,11
 icml plots --only sectoral-informality --departments 05,11
 ```
 
-A `<delivery>_plots/` folder is created with national, departmental, comparative and experimental sectoral informality figures (when available); `index.html` browses them. **Drawing never changes a number.** See [PLOTS.md](docs/production/PLOTS.md).
+A `<delivery>_plots/` folder is created with national, departmental, comparative and sectoral informality figures (when available); `index.html` browses them. **Drawing never changes a number.** See [PLOTS.md](docs/production/PLOTS.md).
 
 ## Scope and limits
 
 Monthly deliveries also include the
-[experimental departmental sectoral formality panel](docs/production/SECTORAL_INFORMALITY.md):
+[departmental sectoral formality panel](docs/production/SECTORAL_INFORMALITY.md):
 33 territories since January 1993, 12 sector groups plus a residual, with a
 frozen model and no additional monthly input.
 

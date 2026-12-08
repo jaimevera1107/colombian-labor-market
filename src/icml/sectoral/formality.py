@@ -15,6 +15,26 @@ from icml.domain.cutoff import month_labels
 
 PRODUCT_ID = "informalidad.sector_departamental"
 FILENAME = f"{PRODUCT_ID}.csv"
+DELIVERED_PATH = f"sectoral_informality/{FILENAME}"
+LEGACY_DELIVERED_PATH = f"experimental/{FILENAME}"
+ESTIMATE_STATUS = "ICML_ESTIMATE_NOT_OFFICIAL"
+LEGACY_STATUS = "EXPERIMENTAL_NOT_OFFICIAL"
+
+
+def resolve_delivery_path(folder: Path, entry: dict) -> Path:
+    """Allow only recognized, checksummed representations of the delivery panel."""
+    from icml.delivery.builder import sha256_file
+
+    relative = entry.get("path")
+    if relative not in (DELIVERED_PATH, LEGACY_DELIVERED_PATH):
+        raise ValueError("Unknown sectoral informality delivery path")
+    path = Path(folder) / relative
+    if not path.resolve().is_relative_to(Path(folder).resolve()):
+        raise ValueError("Sectoral informality path escapes the delivery")
+    if not path.is_file() or sha256_file(path) != entry.get("sha256"):
+        raise ValueError("Missing or altered sectoral informality panel. Run icml verify.")
+    return path
+
 TOLERANCE = 1e-3
 KEYS = ["period", "dep_code", "sector_code"]
 OUTPUT_KEYS = ["universe", *KEYS]
@@ -167,7 +187,7 @@ def build_panel(h9: Path, h16: Path, target: Path, cutoff: str) -> dict:
         result["retropolated"] = result.period.lt(f"{min(spec['training_years'])}-01")
         result["extrapolated_territory"] = ~result.dep_code.isin(spec["territorios_anclados"])
         result["provisional"] = result.period.gt(f"{max(spec['training_years'])}-12")
-        result["status"] = "EXPERIMENTAL_NOT_OFFICIAL"
+        result["status"] = ESTIMATE_STATUS
         panels.append(result)
         anchors[universe], cells[universe] = a, e
     panel = pd.concat(panels, ignore_index=True)[OUTPUT_KEYS + STATUSES + [
@@ -183,9 +203,52 @@ def build_panel(h9: Path, h16: Path, target: Path, cutoff: str) -> dict:
             "target_schema": "icml.sectoral_informality.v1"}
 
 
-def verify_delivered(panel_path: Path, h9: dict[str, Path], h16: dict[str, Path], cutoff: str) -> dict:
+def promote_panel(source: Path, target: Path, legacy_audit: dict) -> dict:
+    """Change only the final CSV status field of an already audited vintage.
+
+    The caller verifies the active source hash and the eight source-product
+    hashes. Keeping the original row bytes avoids platform-dependent changes
+    in the published numbers, even if an estimate was calculated on Windows.
+    """
+    bundle = files("icml.sectoral").joinpath("data/sectoral_informality_v1.json").read_bytes()
+    version = json.loads(bundle)["version"]
+    previous_bundle = bundle.replace(
+        f'"version": "{version}"'.encode(), f'"version": "{version}-experimental"'.encode(), 1,
+    )
+    original_digest = hashlib.sha256(previous_bundle).hexdigest()
+    if (legacy_audit.get("status") != "PASS"
+            or legacy_audit.get("model_sha256") != original_digest):
+        raise ValueError("The archived sectoral panel was not audited with the supported legacy model")
+    old_suffix = b"," + LEGACY_STATUS.encode()
+    new_suffix = b"," + ESTIMATE_STATUS.encode()
+    source_lines = source.read_bytes().splitlines(keepends=True)
+    if not source_lines or not source_lines[0].rstrip(b"\r\n").endswith(b",status"):
+        raise ValueError("Missing final status field in archived sectoral panel")
+    rows = len(source_lines) - 1
+    if legacy_audit.get("rows") != rows or rows == 0:
+        raise ValueError("Archived sectoral panel row count differs from the audit")
+    for i in range(1, len(source_lines)):
+        row = source_lines[i].rstrip(b"\r\n")
+        if not row.endswith(old_suffix):
+            raise ValueError("Unexpected status in archived sectoral panel")
+        source_lines[i] = row[:-len(old_suffix)] + new_suffix + source_lines[i][len(row):]
+    target.write_bytes(b"".join(source_lines))
+    return {
+        **legacy_audit, "model_version": version,
+        "source_model_sha256": original_digest,
+        "model_sha256": hashlib.sha256(bundle).hexdigest(),
+        "metadata_only_promotion": True,
+    }
+
+
+def verify_delivered(
+    panel_path: Path, h9: dict[str, Path], h16: dict[str, Path], cutoff: str,
+    *, expected_status: str = ESTIMATE_STATUS,
+) -> dict:
     """Repeat the core identities from the files a reader received."""
     panel = pd.read_csv(panel_path, dtype={"period": str, "sector_code": str})
+    if set(panel["status"]) != {expected_status}:
+        raise ValueError("Unexpected sectoral informality provenance status")
     anchors = {
         u: pd.read_csv(path, usecols=KEYS[:2] + STATUSES, dtype={"period": str})
         for u, path in h9.items()

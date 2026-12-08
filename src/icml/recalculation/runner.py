@@ -175,15 +175,19 @@ def recalculate(
             plan["status"] = "BLOCKED"
     if previous is None and mode == ANCHORED and plan["status"] == "NO_CHANGES":
         plan["status"] = "RUN"  # nothing published yet: first delivery
-    # An existing installation can add the derived product at the same cut
-    # without retouching or recomputing the eight previously audited inputs.
+    # Add the panel or promote an older delivery at the same cutoff, without
+    # retouching or recomputing the eight previously audited inputs.
+    from icml.sectoral.formality import DELIVERED_PATH, PRODUCT_ID
+
+    previous_item = (previous or {}).get("supplemental_outputs", {}).get(PRODUCT_ID, {})
     backfill = bool(
         include_sectoral_informality and previous and previous["cutoff"] == cutoff
-        and not previous.get("supplemental_outputs") and plan["status"] == "NO_CHANGES"
+        and previous_item.get("path") != DELIVERED_PATH and plan["status"] == "NO_CHANGES"
     )
     if backfill:
         plan["status"] = "RUN"
         plan["derived_backfill"] = True
+        plan["delivery_promotion"] = bool(previous_item)
     result: dict = {"plan": plan}
     if dry_run or plan["status"] != "RUN":
         return result
@@ -202,6 +206,10 @@ def recalculate(
             for product, path in recomputed.items()
         ):
             raise ValueError("The current base differs from the last audited delivery")
+        if previous_item:
+            panel_path = current_dir / Path(DELIVERED_PATH).name
+            if not panel_path.is_file() or sha256_file(panel_path) != previous_item.get("sha256"):
+                raise ValueError("The current sectoral panel differs from the last audited delivery")
     else:
         recomputed = {k: Path(v) for k, v in runner(staging).items()}
     graft_reports: dict[str, dict] = {}
@@ -228,17 +236,25 @@ def recalculate(
 
     supplement = None
     if include_sectoral_informality:
-        from icml.sectoral.formality import FILENAME, OUTPUT_KEYS, build_panel
+        from icml.sectoral.formality import (
+            ESTIMATE_STATUS, FILENAME, LEGACY_STATUS, OUTPUT_KEYS, build_panel, promote_panel,
+        )
 
         candidate = staging / FILENAME
-        audit = build_panel(
-            products["informalidad.departamentos"],
-            products["sectorial.departamental"], candidate, cutoff,
-        )
-        if use_graft and (current_dir / FILENAME).is_file():
+        if backfill and previous_item:
+            audit = promote_panel(current_dir / FILENAME, candidate, previous_item["audit"])
+        else:
+            audit = build_panel(
+                products["informalidad.departamentos"],
+                products["sectorial.departamental"], candidate, cutoff,
+            )
+        if use_graft and not (backfill and previous_item) and (current_dir / FILENAME).is_file():
+            published_panel = read_text_table(current_dir / FILENAME)
+            published_panel["status"] = published_panel["status"].replace(
+                {LEGACY_STATUS: ESTIMATE_STATUS}
+            )
             assert_frozen_unchanged(
-                read_text_table(current_dir / FILENAME), read_text_table(candidate),
-                policy, keys=OUTPUT_KEYS,
+                published_panel, read_text_table(candidate), policy, keys=OUTPUT_KEYS,
             )
         supplement = (candidate, audit)
     manifest = build_delivery(

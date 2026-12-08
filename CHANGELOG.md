@@ -1,3 +1,10 @@
+## 2.7.0 — Maintained sectoral estimates, dual-format exports and integrated Forecast Lab
+
+- Sectoral employment by department, including formal and informal employment, is a maintained ICML output. It remains a model-based ICML estimate, not an official statistic. The two universes, sector bridge, training window, numeric estimates, monthly reconciliation and provenance flags are unchanged.
+- The full delivery places the combined panel under `sectoral_informality/`. An existing audited delivery can be promoted at the same cutoff; historical deliveries remain readable. `_simple` adds a CSV and Excel table per universe for the panel and keeps the filenames and columns of the previous 16 tables. Use `icml export` for stable filenames and to choose universes or formats.
+- `icml forecast` runs the built-in Forecast Lab models, including Holt-Winters, on demand; neither `rebuild` nor `update` runs forecasts. The forecast and the retrospective model scores are separate from observed/reconstructed data.
+- The README shows the national reconstruction and departmental sectoral formality, both from the September 2026 delivery.
+
 ## 2.6.1 — tempdisagg guard agrees with the declared range; platform-aware reference gate
 
 - **The reference gate knows which platform it was frozen on.** On Windows, with the same Python and library versions as the Linux reference, the xgboost-modelled territories differed by up to 15,288 persons and the gate blocked every update at the frozen cutoff. `REFERENCE_PLATFORM.json` records the reference platform; on another one a bounded, purely numeric difference on the reported columns (≤ 12 % of the column's typical magnitude, rates in pp; no structural or categorical change; cross audit passing) is accepted, measured and reported (`PLATFORM_DEPENDENT_MISMATCH_ACCEPTED`). `modeling.toml` runs xgboost single-threaded, which removes machine-dependent summation order and leaves the reference byte-identical. `refreeze_reference.py` lets any computer become the reference.

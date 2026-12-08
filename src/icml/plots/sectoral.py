@@ -1,4 +1,4 @@
-"""Small multiples of the experimental departmental sectoral estimates."""
+"""Small multiples of ICML departmental sectoral estimates."""
 
 from __future__ import annotations
 
@@ -7,9 +7,8 @@ from pathlib import Path
 
 import pandas as pd
 
-from icml.delivery.builder import sha256_file
 from icml.plots.delivery import Meta, UNIVERSE_LABEL, _heading, _mpl, spans
-from icml.sectoral.formality import FILENAME, PRODUCT_ID, SECTORS
+from icml.sectoral.formality import PRODUCT_ID, SECTORS, resolve_delivery_path
 
 LABELS = dict(zip(SECTORS, (
     "Agriculture and fishing", "Mining and quarrying", "Manufacturing",
@@ -27,10 +26,7 @@ def load_sectoral(folder: Path) -> pd.DataFrame:
     entry = manifest.get("supplemental_outputs", {}).get(PRODUCT_ID)
     if entry is None:
         return pd.DataFrame()
-    expected = f"experimental/{FILENAME}"
-    path = folder / expected
-    if entry.get("path") != expected or not path.is_file() or sha256_file(path) != entry.get("sha256"):
-        raise ValueError("Missing or altered sectoral informality supplement. Run icml verify.")
+    path = resolve_delivery_path(folder, entry)
     data = pd.read_csv(path, dtype={"dep_code": str, "sector_code": str})
     data["dep_code"] = data["dep_code"].str.zfill(2)
     data["Date"] = pd.to_datetime(data["period"], format="%Y-%m")
@@ -74,7 +70,7 @@ def plot_sectoral(
         key_ax.legend(handles=[plt.Line2D([], [], color=COLORS[key], label=label) for key, label in labels],
                       loc="center left", title="Monthly rates", fontsize=10)
         notes = [
-            "Experimental ICML estimates, not official statistics · 12 analytical groups plus the unclassified residual",
+            "ICML estimates, not official DANE statistics · 12 analytical groups plus the unclassified residual",
             "Grey: backcast · Gold: provisional · Gaps: no employed people in the sector · Latest-month counts in people",
         ]
         if data["extrapolated_territory"].any():

@@ -200,9 +200,10 @@ The routine uses **two official DANE Excel files of the same month**:
 icml plots
 icml plots --only national,comparatives --universe census
 icml plots --departments 05,11
+icml plots --only sectoral-informality --departments 05,11
 ```
 
-A `<delivery>_plots/` folder is created with national, departmental and comparative figures; `index.html` browses them. **Drawing never changes a number.** See [PLOTS.md](docs/production/PLOTS.md).
+A `<delivery>_plots/` folder is created with national, departmental, comparative and experimental sectoral informality figures (when available); `index.html` browses them. **Drawing never changes a number.** See [PLOTS.md](docs/production/PLOTS.md).
 
 ## Scope and limits
 

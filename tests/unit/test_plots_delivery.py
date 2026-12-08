@@ -162,7 +162,8 @@ def test_the_index_links_every_figure_and_escapes_titles(frames, tmp_path):
 def test_the_command_refuses_to_overwrite_and_validates_options(frames, tmp_path, monkeypatch, capsys):
     monkeypatch.setattr(tool, "load_frames", lambda path: (frames, META))
     out = tmp_path / "salida"
-    args = ["--folder", str(tmp_path), "--output", str(out), "--only", "national", "--dpi", "40"]
+    delivery = tmp_path / "delivery"
+    args = ["--folder", str(delivery), "--output", str(out), "--only", "national", "--dpi", "40"]
     assert tool.main(args) == 0 and (out / "index.html").is_file()
     assert tool.main(args) == 2 and "--force" in capsys.readouterr().err
     (out / "viejo.txt").write_text("x")
@@ -189,3 +190,67 @@ def test_the_real_delivery_loads_and_the_national_dashboards_draw(tmp_path):
     assert tool.main(["--folder", str(_delivery()), "--output", str(out), "--only", "national", "--dpi", "40"]) == 0
     assert (out / "universe_census" / "national.png").read_bytes().startswith(PNG)
     assert (out / "universe_geih" / "national.png").is_file() and (out / "index.html").is_file()
+
+
+def test_sectoral_group_reads_experimental_delivery_and_filters(frames, tmp_path, monkeypatch):
+    import json
+
+    from icml.delivery.builder import sha256_file
+    from icml.plots import sectoral
+
+    monkeypatch.setattr(tool, "load_frames", lambda _: (frames, META))
+    delivery = tmp_path / "delivery"
+    delivery.mkdir()
+    file = delivery / "experimental" / sectoral.FILENAME
+    file.parent.mkdir()
+    rows = [
+        {
+            "universe": universe, "period": month, "dep_code": dep, "sector_code": code,
+            "employed": employed, "formal": employed * .4, "informal": employed * .6,
+            "formality_rate": .4 if employed else None, "informality_rate": .6 if employed else None,
+            "retropolated": i == 0, "provisional": i == 1, "extrapolated_territory": dep == 5,
+        }
+        for universe in tool.UNIVERSES for dep in (5, 11)
+        for i, month in enumerate(("2004-11", "2004-12"))
+        for code in ("01", "SIN_MAPEO")
+        for employed in (100 if code == "01" else 0,)
+    ]
+    pd.DataFrame(rows).to_csv(file, index=False)
+    manifest = delivery / "MANIFEST.json"
+    manifest.write_text(json.dumps({"supplemental_outputs": {
+        sectoral.PRODUCT_ID: {"path": f"experimental/{file.name}", "sha256": sha256_file(file)},
+    }}), encoding="utf-8")
+    original_hash = sha256_file(file)
+
+    assert set(sectoral.load_sectoral(delivery)["dep_code"]) == {"05", "11"}
+    output, count = tool.render_delivery(
+        delivery, tmp_path / "figures", groups=("sectoral-informality",),
+        universes=("census",), departments=("05",), dpi=45,
+    )
+    assert count == 1
+    relative = "sectoral_informality/census/05_antioquia.png"
+    assert (output / relative).read_bytes().startswith(PNG)
+    index = (output / "index.html").read_text(encoding="utf-8")
+    assert relative in index and "experimental" in index
+    assert sha256_file(file) == original_hash
+
+    file.write_text("altered", encoding="utf-8")
+    with pytest.raises(ValueError, match="Missing or altered"):
+        tool.render_delivery(delivery, output, groups=("sectoral-informality",), force=True)
+    assert (output / relative).is_file()
+
+
+def test_old_delivery_still_plots_without_sectoral_supplement(frames, tmp_path, monkeypatch):
+    monkeypatch.setattr(tool, "load_frames", lambda _: (frames, META))
+    delivery = tmp_path / "delivery"
+    delivery.mkdir()
+    (delivery / "MANIFEST.json").write_text("{}", encoding="utf-8")
+    with pytest.raises(ValueError, match="inside the source delivery"):
+        tool.render_delivery(delivery, delivery / "inside", groups=("sectoral-informality",))
+    with pytest.raises(ValueError, match="No sectoral informality supplement"):
+        tool.render_delivery(delivery, groups=("sectoral-informality",))
+    _, count = tool.render_delivery(
+        delivery, tmp_path / "figures", groups=("national", "sectoral-informality"),
+        universes=("census",), dpi=40,
+    )
+    assert count == 1

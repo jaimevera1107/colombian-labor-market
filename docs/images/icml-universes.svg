@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="493" viewBox="0 0 1200 493" role="img" aria-labelledby="title desc">
+  <title id="title">ICML and GEIH: two population universes</title>
+  <desc id="desc">The GEIH universe covers the population represented by the survey, with limits that vary by territory and period. The ICML census universe uses census information and modeling to cover the full territory. Both support 33 territorial series. Sectoral formality uses 23 territories for training and extrapolates to 10. City signals do not imply census coverage and should not simply be added to national totals.</desc>
+  <defs><style>
+    text { font-family: 'DejaVu Sans', Arial, sans-serif; fill: #1d2730; }
+    .small {font-size:17px;fill:#3e4c57}
+    .body {font-size:19px;}
+    .label {font-size:14px;font-weight:700;letter-spacing:1.2px;}
+    .headline {font-size:31px;font-weight:700;}
+    .card-title {font-size:24px;font-weight:700;}
+    .geih {fill:#a34709;}
+    .icml {fill:#00649c;}
+  </style></defs>
+  <rect width="1200" height="493" rx="14" fill="#fff"/>
+  <text x="38" y="49" class="headline">Two ways to measure the labor market</text>
+  <text x="38" y="79" class="small">Choose the universe that matches the population you want to describe.</text>
+  <rect x="38" y="110" width="550" height="202" rx="12" fill="#fff6eb" stroke="#f1d6b7"/>
+  <path d="M50 110h526a12 12 0 0 1 12 12H38a12 12 0 0 1 12-12" fill="#d55e00"/>
+  <text x="61" y="154" class="label geih">SURVEY COVERAGE</text>
+  <text x="61" y="190" class="card-title">GEIH universe</text>
+  <text x="61" y="231" class="body">The population represented by the survey.</text>
+  <text x="61" y="260" class="small">Coverage varies by territory and period. Check the</text>
+  <text x="61" y="283" class="small">domain before comparing to published DANE totals.</text>
+  <rect x="612" y="110" width="550" height="202" rx="12" fill="#edf6fb" stroke="#c5dfed"/>
+  <path d="M624 110h526a12 12 0 0 1 12 12H612a12 12 0 0 1 12-12" fill="#0072b2"/>
+  <text x="635" y="154" class="label icml">FULL TERRITORIAL COVERAGE</text>
+  <text x="635" y="190" class="card-title">ICML (census) universe</text>
+  <text x="635" y="231" class="body">The population of the whole territory.</text>
+  <text x="635" y="260" class="small">Census information and modeling extend coverage</text>
+  <text x="635" y="283" class="small">beyond the part represented by GEIH.</text>
+  <rect x="38" y="335" width="1124" height="78" rx="10" fill="#f3f5f7"/>
+  <text x="59" y="363" class="body" font-weight="700">Sectoral formality in both universes</text>
+  <text x="59" y="391" class="small">33 territories (32 departments + Bogotá) · 23 used for training, 10 extrapolated · 12 sector groups + SIN_MAPEO</text>
+  <text x="38" y="443" class="small">Where shared by both outputs, city series retain their GEIH domains. They are not additive to the national total.</text>
+  <text x="38" y="471" class="small">ICML estimates of sectoral formality are not official DANE statistics.</text>
+</svg>

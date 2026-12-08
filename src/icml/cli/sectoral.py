@@ -69,7 +69,7 @@ def register(commands: Commands) -> None:
     reconcile.set_defaults(handler=_reconcile_department_sectors)
 
     predict = sub.add_parser("predict-monthly",
-                             help="Trained experimental territorial-sectoral predictor and full-universe reconciliation")
+                             help="Trained ICML territorial-sectoral predictor and full-universe reconciliation")
     predict.add_argument("--bundle-root", type=Path, required=True, help="Frozen sectoral bundle with inputs/")
     predict.add_argument("--output", type=Path, required=True, help="New EMPTY working directory (no overwrite of frozen sources)")
     predict.set_defaults(handler=_predict_monthly)
@@ -78,11 +78,11 @@ def register(commands: Commands) -> None:
     validate.add_argument("--bundle-root", type=Path, required=True, help="Directory containing inputs/ and outputs/")
     validate.set_defaults(handler=_validate_panel)
 
-    export = sub.add_parser("export-experimental",
-                            help="Separate departmental/national sectoral research tables, NEVER canonical")
+    export = sub.add_parser("export-estimates", aliases=["export-experimental"],
+                            help="Export ICML departmental/national sectoral estimates, not official DANE series")
     export.add_argument("--bundle-root", type=Path, required=True)
-    export.add_argument("--output", type=Path, required=True, help="New empty directory for noncanonical outputs")
-    export.set_defaults(handler=_export_experimental)
+    export.add_argument("--output", type=Path, required=True, help="New empty directory for the sectoral tables")
+    export.set_defaults(handler=_export_estimates)
 
     census = commands.add_parser("census-bridge", help="CNPV-2018 anchored, reversible GEIH/ICML transfer (experimental).")
     census_sub = census.add_subparsers(dest="census_command", required=True)
@@ -188,10 +188,12 @@ def _predict_monthly(args: argparse.Namespace) -> int:
     return EXIT_OK
 
 
-def _export_experimental(args: argparse.Namespace) -> int:
-    from icml.sectoral.integral import export_experimental
+def _export_estimates(args: argparse.Namespace) -> int:
+    from icml.sectoral.integral import export_estimates
 
-    print_json(export_experimental(args.bundle_root, args.output))
+    print_json(export_estimates(
+        args.bundle_root, args.output, legacy_names=args.sectoral_command == "export-experimental",
+    ))
     return EXIT_OK
 
 

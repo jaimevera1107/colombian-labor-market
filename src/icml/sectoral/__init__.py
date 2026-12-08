@@ -1,1 +1,1 @@
-"""Sectoral employment: observed DANE support, historical bridges and experimental priors."""
+"""Sectoral employment: observed DANE support, historical bridges and modeled priors."""

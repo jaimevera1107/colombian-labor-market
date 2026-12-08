@@ -280,7 +280,7 @@ SPECS: tuple[ProductSpec, ...] = (
             "share_represented_department_proxy": "share",
         },
         both=("source_status", "publication_status"),
-        note="Experimental product; the represented series is a proxy.",
+        note="ICML estimate, not an official DANE statistic. The represented series is a proxy.",
     ),
     ProductSpec(
         "sectorial.departamental",
@@ -297,7 +297,7 @@ SPECS: tuple[ProductSpec, ...] = (
             "annual_anchor_status",
         ),
         note=(
-            "Experimental product; the represented series is a proxy. The "
+            "ICML estimate, not an official DANE statistic. The represented series is a proxy. The "
             "GEIH sector_share is derived from it within each department "
             "and month."
         ),

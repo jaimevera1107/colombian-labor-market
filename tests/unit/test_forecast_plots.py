@@ -118,3 +118,18 @@ def test_rejects_duplicate_forecast_keys(tmp_path, monkeypatch):
     csv.write_text(text + text.splitlines()[-1] + "\n")
     with pytest.raises(ValueError, match="duplicate"):
         load_forecasts(origin, "2026-08")
+
+
+
+def test_integrated_forecast_has_one_lab_series_and_accepts_external_comparison(tmp_path, monkeypatch):
+    origin, _, external = _fixture(tmp_path, monkeypatch)
+    integrated = origin.with_name(origin.name + "_forecasts") / "forecasts.csv"
+    integrated.write_text(
+        "universe,product,territory_id,indicator,model,origin,target_period,horizon,forecast\n"
+        "census,labor.nacionales,ICML_COMPLETO,unemployment_rate,icml_hw,2026-08,2026-09,1,0.086\n",
+        encoding="utf-8",
+    )
+    forecasts = load_forecasts(origin, "2026-08")
+    assert forecasts[["engine", "model"]].values.tolist() == [[LAB, "icml_hw"]]
+    comparison = load_forecasts(origin, "2026-08", lab_csv=external)
+    assert set(comparison.engine) == {LAB, "External Forecast Lab"}

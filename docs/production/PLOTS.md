@@ -12,7 +12,7 @@ It writes `<delivery>_plots/` next to the delivery, with an `index.html` to open
 | Option | Effect |
 |---|---|
 | `--only national,departments,comparatives` | Only those groups |
-| `--only sectoral-informality` | Experimental formal/informal employment by department and sector |
+| `--only sectoral-informality` | ICML estimates of formal/informal employment by department and sector |
 | `--universe census` or `geih` | One universe |
 | `--departments 05,11` | Only those departments (DANE codes) |
 | `--format png\|pdf\|svg` | Output format |
@@ -35,7 +35,7 @@ The standalone module `python -m icml.plots.delivery --folder … --output … -
 | `ranking_<RATE>` | Last month: every department, census and GEIH, with the national value |
 | `departmental_dispersion_<universe>` | Min–max range, 10th–90th percentiles and departmental median around the national value |
 
-**Sectoral formality and informality** (up to 66 images): one figure per department and universe, with monthly formal and informal rates across 12 analytical groups and `SIN_MAPEO`. Counts below each panel are for the latest delivery month. The plots mark backcast and provisional months and identify territories extrapolated outside the training sample. Empty rates remain gaps where the sector has no employment. The figures are experimental, not official statistics. Deliveries without the verified supplemental CSV skip this group by default.
+**Sectoral formality and informality** (up to 66 images): one figure per department and universe, with monthly formal and informal rates across 12 analytical groups and `SIN_MAPEO`. Counts below each panel are for the latest delivery month. The plots mark backcast and provisional months and identify territories extrapolated outside the training sample. Empty rates remain gaps where the sector has no employment. The figures show ICML estimates, not official DANE statistics. Deliveries without the verified supplemental CSV skip this group by default.
 
 ```
 icml plots --only sectoral-informality --departments 05,11 --universe census

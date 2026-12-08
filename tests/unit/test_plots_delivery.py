@@ -192,7 +192,8 @@ def test_the_real_delivery_loads_and_the_national_dashboards_draw(tmp_path):
     assert (out / "universe_geih" / "national.png").is_file() and (out / "index.html").is_file()
 
 
-def test_sectoral_group_reads_experimental_delivery_and_filters(frames, tmp_path, monkeypatch):
+@pytest.mark.parametrize("legacy", [False, True])
+def test_sectoral_group_reads_current_and_legacy_deliveries(frames, tmp_path, monkeypatch, legacy):
     import json
 
     from icml.delivery.builder import sha256_file
@@ -201,7 +202,10 @@ def test_sectoral_group_reads_experimental_delivery_and_filters(frames, tmp_path
     monkeypatch.setattr(tool, "load_frames", lambda _: (frames, META))
     delivery = tmp_path / "delivery"
     delivery.mkdir()
-    file = delivery / "experimental" / sectoral.FILENAME
+    from icml.sectoral.formality import DELIVERED_PATH, LEGACY_DELIVERED_PATH
+
+    rel = LEGACY_DELIVERED_PATH if legacy else DELIVERED_PATH
+    file = delivery / rel
     file.parent.mkdir()
     rows = [
         {
@@ -218,7 +222,7 @@ def test_sectoral_group_reads_experimental_delivery_and_filters(frames, tmp_path
     pd.DataFrame(rows).to_csv(file, index=False)
     manifest = delivery / "MANIFEST.json"
     manifest.write_text(json.dumps({"supplemental_outputs": {
-        sectoral.PRODUCT_ID: {"path": f"experimental/{file.name}", "sha256": sha256_file(file)},
+        sectoral.PRODUCT_ID: {"path": rel, "sha256": sha256_file(file)},
     }}), encoding="utf-8")
     original_hash = sha256_file(file)
 
@@ -231,7 +235,7 @@ def test_sectoral_group_reads_experimental_delivery_and_filters(frames, tmp_path
     relative = "sectoral_informality/census/05_antioquia.png"
     assert (output / relative).read_bytes().startswith(PNG)
     index = (output / "index.html").read_text(encoding="utf-8")
-    assert relative in index and "experimental" in index
+    assert relative in index and "ICML estimates" in index
     assert sha256_file(file) == original_hash
 
     file.write_text("altered", encoding="utf-8")

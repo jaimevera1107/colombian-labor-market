@@ -13,14 +13,14 @@ One Python package, `icml`, installed from `src/`, drives everything: the stage 
 | `icml.national`, `icml.urban`, `icml.departmental`, `icml.integration`, `icml.modeling`, `icml.reconciliation`, `icml.quality`, `icml.evaluation` | The labor stages, each with its `pipeline.py` and configuration loader. |
 | `icml.pipeline` | Stage registry, run manifests and the chain that runs the stages in order. |
 | `icml.informality` | National, urban and departmental informality: historical reconstruction, sequential closure, MLP experiments, quality gates. |
-| `icml.sectoral` | Sectoral employment: observed DANE monthly support, historical bridges, experimental priors and the territorial predictor. |
+| `icml.sectoral` | Sectoral employment: observed DANE monthly support, historical bridges, modeled priors and the territorial predictor. |
 | `icml.census` | CNPV-2018 coverage bridge between the complete and the GEIH-represented domains. |
 | `icml.recalculation` | Planner, gates, graft of the frozen years, vintage root for an earlier cutoff, and `service.run_recalculation` (the orchestration behind `rebuild`/`update`). |
 | `icml.delivery` | Timestamped two-universe deliveries, their simple files and the 52 audit checks. |
 | `icml.operations` | Read-only gates and staging: frozen products, source catalog, GEIH intake, monthly cycle, certification, checkout checksums, Excel-derived sources. |
 | `icml.regression` | RC1 golden catalog and comparison helpers. |
 | `icml.plots` | Optional figures of a delivery and audit charts of the frozen products. |
-| `icml.delivery.monthly_report`, `icml.forecast` | Statistical diagnostics of the newest month (`icml report`) and experimental univariate forecasts (`icml forecast`). |
+| `icml.delivery.monthly_report`, `icml.forecast` | Statistical diagnostics of the newest month (`icml report`) and on-demand Forecast Lab model comparison and forecasts (`icml forecast`). |
 
 ## Command groups
 

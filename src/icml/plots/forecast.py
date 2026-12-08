@@ -19,9 +19,10 @@ RATES_BY_VARIABLE = {
 }
 LEGACY = "Holt-Winters"
 LAB = "Forecast Lab"
+EXTERNAL_LAB = "External Forecast Lab"
 BASELINE = "Seasonal naive"
 KEY = ["universe", "level", "unit", "rate", "month", "engine"]
-COLORS = {LEGACY: "#0072B2", LAB: "#D55E00"}
+COLORS = {LEGACY: "#0072B2", LAB: "#D55E00", EXTERNAL_LAB: "#008867"}
 
 
 def _national_unit(universe: str, domain: str) -> str:
@@ -152,16 +153,19 @@ def load_forecasts(
 ) -> pd.DataFrame:
     """Load full-horizon engine CSVs beside the exact origin delivery."""
     native = origin.with_name(f"{origin.name}_forecasts")
-    files = {
-        LEGACY: native / "forecasts_EXPERIMENTAL.csv",
-        LAB: lab_csv
-        or origin.with_name(f"{origin.name}_forecast_lab") / "forecasts.csv",
-    }
+    integrated = native / "forecasts.csv"
+    files = (
+        {LAB: integrated, EXTERNAL_LAB: lab_csv} if integrated.is_file()
+        else {
+            LEGACY: native / "forecasts_EXPERIMENTAL.csv",
+            LAB: lab_csv or origin.with_name(f"{origin.name}_forecast_lab") / "forecasts.csv",
+        }
+    )
     if lab_csv is not None and not lab_csv.is_file():
         raise FileNotFoundError(lab_csv)
     checks = []
     for engine, path in files.items():
-        if path.is_file():
+        if path is not None and path.is_file():
             try:
                 checks.append(
                     _canonical(pd.read_csv(path, dtype=str), engine, cutoff)

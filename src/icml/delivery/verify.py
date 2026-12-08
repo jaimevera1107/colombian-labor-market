@@ -105,7 +105,7 @@ def _check(name: str, value: float, tolerance: float, **extra: object) -> dict:
     }
 
 
-def verify_delivery(folder: Path) -> dict:
+def verify_delivery(folder: Path, *, write_report: bool = True) -> dict:
     """Verify a delivery folder and return a report.
 
     Parameters
@@ -278,16 +278,22 @@ def verify_delivery(folder: Path) -> dict:
 
     supplementary = manifest.get("supplemental_outputs", {})
     if supplementary:
-        from icml.sectoral.formality import FILENAME, PRODUCT_ID, verify_delivered
+        from icml.sectoral.formality import (
+            ESTIMATE_STATUS, LEGACY_DELIVERED_PATH, LEGACY_STATUS, PRODUCT_ID,
+            resolve_delivery_path, verify_delivered,
+        )
 
         item = supplementary.get(PRODUCT_ID)
-        expected = f"experimental/{FILENAME}"
         try:
-            if item is None or item["path"] != expected:
-                raise ValueError("Unknown supplemental product or path")
-            path = folder / expected
-            if sha256_file(path) != item["sha256"]:
-                raise ValueError("Sectoral informality checksum mismatch")
+            if item is None:
+                raise ValueError("Unknown supplemental product")
+            path = resolve_delivery_path(folder, item)
+            legacy = item["path"] == LEGACY_DELIVERED_PATH
+            if not legacy and not (
+                item.get("estimate_status") == ESTIMATE_STATUS
+                and item.get("official_dane_statistics") is False
+            ):
+                raise ValueError("Missing ICML estimate classification in manifest")
             def source(product: str) -> dict[str, Path]:
                 return {
                     u: folder / next(
@@ -300,6 +306,7 @@ def verify_delivery(folder: Path) -> dict:
             extra = verify_delivered(
                 path, source("informalidad.departamentos"),
                 source("sectorial.departamental"), manifest["cutoff"],
+                expected_status=LEGACY_STATUS if legacy else ESTIMATE_STATUS,
             )
             if extra["rows"] != item["audit"]["rows"]:
                 raise ValueError("Sectoral informality manifest row count mismatch")
@@ -311,7 +318,8 @@ def verify_delivery(folder: Path) -> dict:
         "status": "PASS" if all(c["passed"] for c in checks) else "FAIL",
         "checks": checks,
     }
-    (folder / "VERIFICATION.json").write_text(
-        json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
-    )
+    if write_report:
+        (folder / "VERIFICATION.json").write_text(
+            json.dumps(report, indent=2, ensure_ascii=False) + "\n", encoding="utf-8"
+        )
     return report

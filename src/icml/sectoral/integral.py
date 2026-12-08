@@ -1,6 +1,7 @@
-"""H17 safety layer for H16 sectoral experimental output.
+"""Audit H16 and export the maintained ICML sectoral employment products.
 
-Never changes upstream ICML or a frozen research bundle. Publish remains blocked.
+The archived H16 quality gate and source bytes are preserved. Its DANE-official
+publication status is not changed by ICML adopting an estimation product.
 """
 from __future__ import annotations
 import hashlib
@@ -11,6 +12,7 @@ from pathlib import Path
 import numpy as np
 import pandas as pd
 from icml.domain.cutoff import ACTIVE_CUTOFF, month_labels
+from icml.sectoral.formality import ESTIMATE_STATUS
 
 PANEL_NAME = "16_matriz_mensual_1993_2026_EXPERIMENTAL.csv"
 INPUT_NAMES = (
@@ -108,8 +110,11 @@ def run_predictor(bundle_root: Path, output_root: Path) -> dict:
             "output_root":str(output_root)}
 
 
-def export_experimental(bundle_root: Path, output_root: Path) -> dict:
-    """Export an explicitly noncanonical departmental/national sectoral product.
+def export_estimates(
+    bundle_root: Path, output_root: Path, *,
+    legacy_names: bool = False, reference_labels: bool = False,
+) -> dict:
+    """Export the maintained departmental/national sectoral estimation inputs.
 
     Existing ICML labor bases, city products and input research vintages are never
     written to. Exported represented national totals are sums of department proxies,
@@ -124,7 +129,7 @@ def export_experimental(bundle_root: Path, output_root: Path) -> dict:
     audit=validate_bundle(root)
     dest.mkdir(parents=True,exist_ok=True)
     source=root/'outputs'/PANEL_NAME
-    target=dest/'sectorial_departamental_1993_2026_EXPERIMENTAL.csv'
+    target=dest/('sectorial_departamental_1993_2026_EXPERIMENTAL.csv' if legacy_names else 'sectorial_departamental.csv')
     shutil.copyfile(source,target)
     df=pd.read_csv(source,usecols=['period','sector_code','employed_full_sector','employed_represented_sector_proxy'])
     cols=['period','sector_code']
@@ -136,15 +141,29 @@ def export_experimental(bundle_root: Path, output_root: Path) -> dict:
         national.occupied_represented_department_proxy/
         national.groupby('period').occupied_represented_department_proxy.transform('sum')
     )
-    national['source_status']='H11_NATIONAL_COMPOSITION_EXPERIMENTAL_OR_ASSUMED_SPLIT'
-    national['publication_status']='NO_CANONICAL'
-    national.to_csv(dest/'sectorial_nacional_1993_2026_EXPERIMENTAL.csv',index=False,float_format='%.12g',lineterminator='\n')
+    # Both settings are needed when reproducing archived H19 digests. New
+    # public-facing deliveries use current labels; archived inputs are immutable.
+    archived = legacy_names or reference_labels
+    national['source_status'] = ('H11_NATIONAL_COMPOSITION_EXPERIMENTAL_OR_ASSUMED_SPLIT'
+                                 if archived else 'H11_NATIONAL_COMPOSITION_MODELED_OR_ASSUMED_SPLIT')
+    national['publication_status'] = 'NO_CANONICAL' if archived else ESTIMATE_STATUS
+    national_name = 'sectorial_nacional_1993_2026_EXPERIMENTAL.csv' if legacy_names else 'sectorial_nacional.csv'
+    national.to_csv(dest/national_name,index=False,float_format='%.12g',lineterminator='\n')
     metadata={**audit,'source_panel_sha256':sha256(source),
         'export_panel_sha256':sha256(target),
         'national_export_rows':len(national),
         'represented_national_is_department_proxy_not_dane_official':True,
         'city_level_sectorial_not_available':True,
         'no_canonical_data_modified':True}
-    (dest/'METADATOS_EXPERIMENTALES.json').write_text(
+    if not legacy_names:
+        metadata |= {'status': ESTIMATE_STATUS, 'official_dane_statistics': False,
+                     'source_bundle_status': audit['status']}
+    metadata_name = 'METADATOS_EXPERIMENTALES.json' if legacy_names else 'METADATOS_ICML.json'
+    (dest/metadata_name).write_text(
         json.dumps(metadata,ensure_ascii=False,indent=2)+'\n',encoding='utf-8')
     return metadata
+
+
+def export_experimental(bundle_root: Path, output_root: Path) -> dict:
+    """Compatibility wrapper for reproducing frozen H18 snapshot names."""
+    return export_estimates(bundle_root, output_root, legacy_names=True)

@@ -18,7 +18,7 @@ Next to them, the sectoral predictor bundle (`sectorial_h16/inputs`, `sectorial_
 2. **Fixtures.** The tests that check the accounting identities, the cross audit between products and the resume mode read them.
 3. **First-run inputs.** The sectoral bundle inputs and the H9 priors are the starting point of the first recompute on a fresh clone.
 
-They are **not** the published base (`vigente/`) and not a delivery: those are generated locally.
+They are **not** the published base (`vigente/`) and not a delivery: those are generated locally. Legacy names and tags in the frozen archive are kept for hash verification and exact replay. They do not describe the publication status of newly generated ICML estimates.
 
 ## What happened in 2.4.0
 

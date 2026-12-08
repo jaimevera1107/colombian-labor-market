@@ -1,8 +1,8 @@
-# Rebuild, update and plot: the three routines and what to expect
+# Monthly updates, exports and forecasts
 
 The commands (`icml status`, `rebuild`, `update`, `plots`, `verify`) are described in the root README. This note records what was **checked end to end** on a clean copy of the project, with an environment created by the installer (without `torch`), so whoever replicates the use knows which figures and warnings are normal.
 
-## The three tests, as they were run
+## Historical July–August 2026 acceptance tests
 
 | # | Command | Result |
 |---|---|---|
@@ -15,7 +15,8 @@ Approximate times: test 1, 10 to 15 minutes (it builds a working copy cut at Jul
 ## What the new month gets, besides the audit
 
 * `MONTHLY_REPORT.md` / `.json` in the delivery (`icml report` rebuilds it): for 172 monitored series (national and departmental levels and rates, informality rate) the month-over-month change and its z-score against the last ten years (|z| > 3 is flagged, 5 series in August 2026), the year-over-year change, a seasonal-naive residual, and the revisions of the open years against the previous delivery. Evidence for whoever publishes; it never blocks.
-* `icml forecast` writes `<delivery>_forecasts/forecasts_EXPERIMENTAL.csv`: Holt-Winters forecasts, 12 months ahead with 80 % intervals, for the same series. Univariate and explicitly experimental: departments do not add to the national and rates are not derived from levels.
+* `icml forecast` runs Forecast Lab, including Holt-Winters, only when requested. Forecasts and retrospective scores are saved separately from the historical delivery. The forecasts are not official statistics; independently forecast series do not imply exact territorial or accounting reconciliation.
+* `icml export` makes a separate CSV and/or Excel export without estimating anything. See [delivery and exports](EXPORTS.md).
 * By default `rebuild`/`update` print progress only; `--verbose` keeps the solver and pandas warnings.
 
 ## What the update was checked for
@@ -30,7 +31,7 @@ Comparing the August delivery (anchored) with the July one:
 
 ## Annexes of other months
 
-The input fingerprint of a delivery includes only the annexes **through its cutoff**. That is why one can rebuild through July with the August annex already copied: August then shows up as a new input of `update` (otherwise the update would see "no changes"). Annexes after August 2026 still cannot be processed (see the README).
+The input fingerprint of a delivery includes only the annexes **through its cutoff**. That is why one can rebuild through July with the August annex already copied: August then shows up as a new input of `update` (otherwise the update would see "no changes"). September 2026 is included in this repository; later months require both same-month annexes. See [the frozen-parameter extension rules](EXTENSION_BEYOND_FROZEN_CUTOFF.md).
 
 ## Warnings that are normal
 

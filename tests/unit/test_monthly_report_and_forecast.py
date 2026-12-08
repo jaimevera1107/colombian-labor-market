@@ -1,7 +1,8 @@
-"""Monthly diagnostics and experimental forecasts on a synthetic delivery."""
+"""Monthly diagnostics and Forecast Lab on a synthetic delivery."""
 
 from __future__ import annotations
 
+import hashlib
 import json
 
 import numpy as np
@@ -48,11 +49,16 @@ def _delivery(tmp_path, name, bump=0.0):
     for nt in ("ICML_COMPLETO", "DANE_REFERENCIA"):
         for i, m in enumerate(months):
             emp = 20e6 + 10000 * i + (bump if m >= "2026-01" else 0)
-            rows.append({"period": m, "national_type": nt, "employed": emp, "unemployed": 2e6, "labor_force": emp + 2e6,
+            rows.append({"universe": "census", "period": m, "national_type": nt, "employed": emp, "unemployed": 2e6, "labor_force": emp + 2e6,
                          "unemployment_rate": 2e6 / (emp + 2e6), "employment_rate": 0.57, "participation_rate": 0.63})
     path = "universe_census/labor/labor_national_census.csv"
-    pd.DataFrame(rows).to_csv(folder / path, index=False)
-    manifest = {"run_id": name, "cutoff": str(months[-1]), "outputs": [{"source_product": "labor.nacionales", "universe": "census", "path": path}]}
+    frame = pd.DataFrame(rows)
+    frame.to_csv(folder / path, index=False)
+    manifest = {"run_id": name, "cutoff": str(months[-1]), "outputs": [
+        {"source_product": "labor.nacionales", "universe": "census", "path": path,
+         "sha256": hashlib.sha256((folder / path).read_bytes()).hexdigest(),
+         "rows": len(frame), "columns": frame.columns.tolist()},
+    ]}
     (folder / "MANIFEST.json").write_text(json.dumps(manifest))
     return folder
 
@@ -75,13 +81,29 @@ def test_forecast_series_returns_horizon_points_with_intervals_and_skips_flat_se
     assert forecast_series(np.full(120, 0.1), 6) is None
 
 
-def test_forecast_delivery_writes_experimental_rows_outside_the_delivery(tmp_path):
+def test_forecast_delivery_writes_selected_rows_outside_the_delivery(tmp_path):
     folder = _delivery(tmp_path, "2026-02-01_000000_cutoff-2026-08_anchored")
+    before = (folder / "MANIFEST.json").read_bytes()
     summary = forecast_delivery(folder, horizon=3, fit_years=5)
     out = folder.parent / (folder.name + "_forecasts")
-    table = pd.read_csv(out / "forecasts_EXPERIMENTAL.csv")
-    assert summary["series_forecast"] >= 1 and (table.status == "EXPERIMENTAL_UNIVARIATE_HOLT_WINTERS").all()
-    assert set(table.period) == {"2026-09", "2026-10", "2026-11"}
-    assert ((table.lower80 <= table.forecast) & (table.forecast <= table.upper80)).all()
+    table = pd.read_csv(out / "forecasts.csv")
+    scores = pd.read_csv(out / "model_scores.csv")
+    assert summary["series_forecast"] == 12
+    assert (table.status == "ICML_MODEL_FORECAST").all()
+    assert set(table.target_period) == {"2026-09", "2026-10", "2026-11"}
+    assert table.origin.eq("2026-08").all()
+    assert table.horizon.between(1, 3).all()
+    assert {"seasonal_naive", "icml_hw"} <= set(scores.model)
+    assert scores.selected.sum() == summary["series_forecast"]
+    assert (folder / "MANIFEST.json").read_bytes() == before
     with pytest.raises(FileExistsError):
         forecast_delivery(folder, horizon=3)
+
+
+def test_forecast_rejects_changed_input_and_does_not_publish(tmp_path):
+    folder = _delivery(tmp_path, "2026-02-01_000000_cutoff-2026-08_anchored")
+    path = next(folder.glob("*/*/*.csv"))
+    path.write_bytes(path.read_bytes() + b"\n")
+    with pytest.raises(ValueError, match="invalid SHA-256"):
+        forecast_delivery(folder)
+    assert not folder.with_name(folder.name + "_forecasts").exists()

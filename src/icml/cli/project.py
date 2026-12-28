@@ -34,7 +34,7 @@ from icml.layout import (
     find_project_root,
 )
 
-COMMANDS = ("status", "rebuild", "update", "plots", "verify", "checksums", "report", "forecast", "export")
+COMMANDS = ("status", "rebuild", "update", "plots", "verify", "checksums", "report", "forecast", "export", "seasonal")
 _MONTH = re.compile(r"^\d{4}-(0[1-9]|1[0-2])$")
 #: Environment variable that fixes the calendar of a process (see ``_relaunch``).
 CUTOFF_ENV = "ICML_CUTOFF"
@@ -91,6 +91,24 @@ def register(commands: Commands) -> None:
     export.add_argument("--universe", choices=("icml", "census", "geih", "both"), default="both")
     export.add_argument("--format", choices=("csv", "xlsx", "both"), default="both")
     export.set_defaults(handler=run_command)
+
+    seasonal = common(commands.add_parser("seasonal", help="Calibrate or refit seasonally adjusted levels"))
+    seasonal.add_argument("--folder", type=Path, help="Verified source delivery")
+    seasonal.add_argument("--verify", type=Path, help="Verify an existing seasonal companion")
+    seasonal.add_argument("--compare", nargs=2, type=Path, metavar=("PREVIOUS", "CURRENT"), help="Compare two seasonal companions")
+    seasonal.add_argument("--export-xlsx", type=Path, help="Export a verified seasonal companion without refitting")
+    seasonal.add_argument("--plot", type=Path, help="Plot an existing seasonal companion")
+    seasonal.add_argument("--output", type=Path, help="New seasonal companion folder")
+    seasonal.add_argument("--universe", choices=("census", "geih", "both"), default="both")
+    seasonal.add_argument("--method", choices=("auto", "none", "stl7", "stl13", "x11", "seats"), default="auto")
+    seasonal.add_argument("--x13", type=Path, help="Optional Census ASCII executable")
+    seasonal.add_argument("--reconciliation", choices=("auto", "direct-v1", "hybrid-v2"), default="auto",
+                          help="Use registry policy (new calibrations: hybrid-v2), or explicitly change policy")
+    seasonal.add_argument("--refine-models", action="store_true", help="Trial stable residual profiles on the same calibration vintage")
+    seasonal.add_argument("--registry", type=Path, help="Reuse a calibrated MODELS.json")
+    seasonal.add_argument("--workers", type=int, default=4)
+    seasonal.add_argument("--format", choices=("csv", "both"), default="csv")
+    seasonal.set_defaults(handler=run_command)
 
     report = common(commands.add_parser("report", help="Statistical diagnostics of the newest month of a delivery"))
     report.add_argument("--folder", type=Path, help="Delivery to diagnose (default: the published one)")
@@ -520,6 +538,9 @@ def run_command(args: argparse.Namespace) -> int:
             return command_export(root, args)
         if args.command == "report":
             return command_report(root, args)
+        if args.command == "seasonal":
+            from icml.cli.seasonal import run
+            return run(None if args.verify or args.plot or args.compare or args.export_xlsx else _delivery_folder(root, args.folder), args)
         if args.command == "forecast":
             return command_forecast(root, args)
         return command_verify(root, args)

@@ -366,3 +366,9 @@ See [PUBLISHING.md](docs/production/PUBLISHING.md) for the first push and the or
 **Author:** Jaime A. Vera-Jaramillo · **License:** [MIT](LICENSE)
 
 </div>
+
+### Seasonal adjustment
+
+Bogotá's sectoral composition from 2025 onward is anchored to GEIH rolling-quarter observations (monthly estimates, not official monthly department data). See [methodology](docs/production/BOGOTA_SECTORAL_ANCHOR.md). Existing installations must run one full rebuild before incremental updates.
+
+On-demand seasonal companions: `icml seasonal --method auto`. See [methodology and commands](docs/production/SEASONAL_ADJUSTMENT.md).

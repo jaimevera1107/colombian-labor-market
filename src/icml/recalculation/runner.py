@@ -80,6 +80,7 @@ def recalculate(
     notes: Callable[[], Mapping[str, str]] | None = None,
     software_version: str = "",
     include_sectoral_informality: bool = False,
+    postprocess: Callable[[dict[str, Path], Path, bool], Mapping[str, Path]] | None = None,
 ) -> dict:
     """Plan and, if allowed, run a recalculation.
 
@@ -233,6 +234,9 @@ def recalculate(
             graft_reports[spec.product_id] = report
     else:
         products = dict(recomputed)
+
+    if postprocess is not None and not backfill:
+        products = dict(postprocess(products, staging, use_graft))
 
     supplement = None
     if include_sectoral_informality:

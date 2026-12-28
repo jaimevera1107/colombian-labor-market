@@ -134,11 +134,21 @@ def run_recalculation(
         graft reports.
     """
     from icml import __version__
-    from icml.operations.integral import run_integral
+    from icml.operations.integral import run_integral, audit_products
+    from icml.ingestion.discovery import LABOR, annex_for
+    from icml.sectoral.bogota_anchor import FIRST, POLICY, correct
+    from icml.recalculation.policy import ANCHORED
+    from icml.recalculation.runner import INGESTA, _latest_manifest
     from icml.recalculation.runner import recalculate
 
     root = Path(root).resolve()
     anchor = anchor or anchor_year(root)
+    previous = _latest_manifest(root / OUTPUT)
+    if mode == ANCHORED and previous and previous["cutoff"] >= FIRST:
+        prior_policy = previous.get("inputs_note", {}).get("bogota_sectoral_anchor", "")
+        if not prior_policy.startswith(POLICY):
+            raise ValueError("Bogotá sectoral anchor migration requires: icml rebuild --through " + ACTIVE_CUTOFF)
+
 
     # ``run_integral`` refuses to write inside the project (it protects the
     # frozen vintage), so the heavy recomputation goes to a temporary folder
@@ -166,11 +176,39 @@ def run_recalculation(
         methodology.update(splice_notes(report))
         return products_from_run(run)
 
+    correction_dir = workdir / "bogota_anchor"
+
+    def postprocess(products: dict[str, Path], staging: Path, grafted: bool):
+        if grafted and previous:
+            import pandas as pd
+            next_after_previous = str(pd.Period(previous["cutoff"], freq="M") + 1)
+            first = max(FIRST, min(next_after_previous, f"{anchor + 1}-01"))
+        else:
+            first = FIRST
+        if ACTIVE_CUTOFF < first:
+            if previous and previous.get("inputs_note", {}).get("bogota_sectoral_anchor"):
+                methodology["bogota_sectoral_anchor"] = previous["inputs_note"]["bogota_sectoral_anchor"]
+            return products
+        annex = annex_for(root / INGESTA, LABOR, ACTIVE_CUTOFF).path
+        audit = correct(products["sectorial.departamental"], products["sectorial.nacional"],
+                        annex, ACTIVE_CUTOFF, correction_dir, first=first)
+        products = {**products,
+                    "sectorial.departamental": correction_dir / "sectorial_departamental.csv",
+                    "sectorial.nacional": correction_dir / "sectorial_nacional.csv"}
+        cross = audit_products(products, cutoff=ACTIVE_CUTOFF)
+        if cross["status"] != "PASS":
+            raise ValueError(f"Corrected Bogotá core cross-audit failed: {cross['issues']}")
+        methodology["bogota_sectoral_anchor"] = (
+            f"{POLICY}; first={first}; rolling_mae_pp={audit['rolling_mae_pp_after']:.6f}; "
+            f"source_sha256={audit['source_sha256']}")
+        return products
+
     try:
         result = recalculate(
             root,
             mode,
             include_sectoral_informality=True,
+            postprocess=postprocess,
             anchor_year=anchor,
             runner=runner,
             confirm_total=confirm_total,
@@ -185,6 +223,9 @@ def run_recalculation(
         if "manifest" in result and report_file.is_file():
             folder = root / OUTPUT / result["manifest"]["run_id"]
             shutil.copy2(report_file, folder / INTEGRAL_REPORT_NAME)
+            if correction_dir.is_dir():
+                for name in ("BOGOTA_ANCHOR_AUDIT.json", "BOGOTA_WINDOWS_AUDIT.csv"):
+                    shutil.copy2(correction_dir / name, folder / name)
     finally:
         shutil.rmtree(workdir, ignore_errors=True)
     return result
